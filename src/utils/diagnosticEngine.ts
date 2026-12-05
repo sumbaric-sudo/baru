@@ -307,10 +307,24 @@ export function getSafetyGateTier(score: number): DiagnosticGateTier {
 }
 
 export function addMonthsToIsoDate(isoDate: string, months: number): string {
-  const d = new Date(`${isoDate}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return isoDate;
-  d.setUTCMonth(d.getUTCMonth() + months);
-  return d.toISOString().slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) {
+    const d = new Date(`${isoDate}T00:00:00Z`);
+    if (Number.isNaN(d.getTime())) return isoDate;
+    d.setUTCMonth(d.getUTCMonth() + months);
+    return d.toISOString().slice(0, 10);
+  }
+  const year = Number(match[1]);
+  const monthZeroBased = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const totalMonths = year * 12 + monthZeroBased + months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonthZeroBased = ((totalMonths % 12) + 12) % 12;
+  const maxDay = new Date(Date.UTC(targetYear, targetMonthZeroBased + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, maxDay);
+  const mm = String(targetMonthZeroBased + 1).padStart(2, '0');
+  const dd = String(clampedDay).padStart(2, '0');
+  return `${String(targetYear).padStart(4, '0')}-${mm}-${dd}`;
 }
 
 export type ScreeningMode = 'simple' | 'expert';

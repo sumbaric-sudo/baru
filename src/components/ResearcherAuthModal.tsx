@@ -56,6 +56,15 @@ export const ResearcherAuthModal: React.FC<ResearcherAuthModalProps> = ({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const isSetupMode = mode === 'unconfigured';
@@ -107,9 +116,12 @@ export const ResearcherAuthModal: React.FC<ResearcherAuthModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="researcher-auth-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-end md:items-center justify-center p-0 md:p-4"
     >
-      <div className="bg-white w-full md:max-w-md rounded-t-3xl md:rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="bg-white w-full md:max-w-md rounded-t-3xl md:rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
         <div className="md:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2.5" aria-hidden="true" />
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

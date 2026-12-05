@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -23,6 +23,7 @@ import {
   mapOptToReportBase,
   type ScreeningMode,
 } from '../../utils/diagnosticEngine';
+import { getLocalIsoDate } from '../../utils/formHelpers';
 import { DiagnosticImage, FormattedRichText } from './FormattedRichText';
 
 interface HamaPenyakitModuleProps {
@@ -54,6 +55,13 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
   const [photoCoords, setPhotoCoords] = useState('');
   const [notes, setNotes] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    setHasGpsPhoto(false);
+    setPhotoCoords('');
+    setNotes('');
+    setSavedMsg('');
+  }, [block.id]);
 
   const evalResult = useMemo(
     () => evaluateOptScreening(selectedOpt, checkedIndices, mode),
@@ -89,7 +97,7 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
 
   const handleSaveToFieldLog = () => {
     const base = mapOptToReportBase(selectedOpt);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalIsoDate();
     const recheckDate = addMonthsToIsoDate(today, 3);
     onSaveDiagnosticReport({
       block_id: block.id,
@@ -382,6 +390,7 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
                 <input
                   id="opt-log-notes"
                   type="text"
+                  maxLength={1000}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Mis. 3 pokok di klaster baris 7 terindikasi"
@@ -433,7 +442,7 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
         <div className="p-3.5 rounded-xl bg-[#FDECEC] text-xs sm:text-sm text-[#9B2226] flex items-start gap-2.5">
           <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
           <div>
-            <strong>Catatan keamanan &amp; registrasi:</strong> nama bahan aktif di bawah adalah kandidat berbasis literatur, bukan bukti bahwa produk tersebut otomatis terdaftar untuk kelapa sawit di Indonesia. Dosis, formulasi, interval, REI dan PHI sengaja tidak dipatok. Sebelum aplikasi, wajib cek label/registrasi yang masih berlaku, kecocokan sasaran, APD, perlindungan penyerbuk (<em>Elaeidobius kamerunicus</em>) dan musuh alami, serta arahan POPT/agronom/perusahaan.
+            <strong>Catatan keamanan, dosis &amp; registrasi:</strong> rekomendasi merek dan dosis di bawah disusun sebagai opsi terakhir secara berurutan dari kelas <strong>Konservatif &rarr; Moderat &rarr; Tinggi</strong> berdasarkan literatur PPKS/MPOB dan label umum perkebunan sawit Indonesia. Sebelum aplikasi, wajib cek izin &amp; takaran pada label kemasan resmi, gunakan APD lengkap, patuhi interval panen (PHI), rotasikan kode IRAC/FRAC, serta lindungi serangga penyerbuk (<em>Elaeidobius kamerunicus</em>) dan musuh alami.
           </div>
         </div>
 
@@ -441,7 +450,7 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
           key={activeTreatment.optId}
           aria-live="polite"
           data-testid={`opt-treatment-card-${activeTreatment.optId}`}
-          className="p-5 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-3 text-xs sm:text-sm text-slate-700 leading-relaxed"
+          className="p-5 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
             <div>
@@ -476,35 +485,169 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
               <FormattedRichText text={activeTreatment.quick} />
             </p>
             <p>
-              <strong className="text-[#0F172A]">Hayati atau biologis:</strong>{' '}
-              <FormattedRichText text={activeTreatment.bioDetail || activeTreatment.bio} />
+              <strong className="text-[#0F172A]">Hayati / biologis (Prioritas 1):</strong>{' '}
+              <FormattedRichText
+                text={
+                  mode === 'simple'
+                    ? activeTreatment.bio
+                    : activeTreatment.bioDetail || activeTreatment.bio
+                }
+              />
             </p>
             <p>
-              <strong className="text-[#0F172A]">Fisik dan mekanis:</strong>{' '}
+              <strong className="text-[#0F172A]">Fisik &amp; mekanis (Prioritas 2):</strong>{' '}
               <FormattedRichText text={activeTreatment.mech} />
             </p>
           </div>
 
-          <div className="pt-3 border-t border-slate-200 space-y-2">
-            <div>
-              <strong className="text-[#9B2226]">Kimiawi (opsi terakhir):</strong>{' '}
-              <FormattedRichText text={activeTreatment.chem} />
+          <div className="pt-4 border-t border-slate-200 space-y-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-sm text-[#9B2226]">
+                  Kimiawi (Opsi Terakhir — Urutan Kelas: Konservatif &rarr; Moderat &rarr; Tinggi)
+                </strong>
+                <span className="text-[11px] font-bold text-slate-600">
+                  {mode === 'simple' ? 'Panduan Langsung Mode Petani / Sederhana' : 'Panduan Lengkap + Rotasi MoA'}
+                </span>
+              </div>
+              <p>
+                <FormattedRichText text={activeTreatment.chem} />
+              </p>
             </div>
-            {activeTreatment.chemContact && (
-              <div>
-                <strong className="text-[#0F172A]">Kontak / protektan / ingesti:</strong>{' '}
-                <FormattedRichText text={activeTreatment.chemContact} />
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {/* Kontak / Protektan / Ingesti */}
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="border-b border-slate-200 pb-2 space-y-1">
+                  <h5 className="text-sm font-extrabold text-[#0F172A]">
+                    1. Kontak / Protektan / Ingesti
+                  </h5>
+                  {activeTreatment.chemContact && (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      <FormattedRichText text={activeTreatment.chemContact} />
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2.5">
+                  {activeTreatment.contactBrands.map((item, idx) => {
+                    const tierStyles =
+                      item.tier === 'konservatif'
+                        ? {
+                            card: 'border-emerald-200 bg-emerald-50/45',
+                            badge: 'bg-[#1B4332] text-white',
+                          }
+                        : item.tier === 'moderat'
+                          ? {
+                              card: 'border-amber-200 bg-amber-50/45',
+                              badge: 'bg-[#B58328] text-white',
+                            }
+                          : {
+                              card: 'border-red-200 bg-red-50/45',
+                              badge: 'bg-[#9B2226] text-white',
+                            };
+                    return (
+                      <div
+                        key={`contact-${activeTreatment.optId}-${item.tier}-${idx}`}
+                        className={`rounded-xl border p-3 space-y-1.5 ${tierStyles.card}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-extrabold uppercase tracking-wide ${tierStyles.badge}`}
+                          >
+                            {idx + 1}. Kelas {item.tierLabel}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-600 tabular-nums">
+                            {item.moaCode}
+                          </span>
+                        </div>
+                        <div className="text-sm font-extrabold text-[#0F172A]">
+                          {item.brandName}
+                        </div>
+                        <div className="text-xs text-slate-700">
+                          <strong>Bahan aktif:</strong> {item.activeIngredient}
+                        </div>
+                        <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-[#0F172A] tabular-nums">
+                          <strong>Dosis aplikasi:</strong> {item.dose}
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          <strong>Cara pakai:</strong>{' '}
+                          <FormattedRichText text={item.applicationMethod} />
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            )}
-            {activeTreatment.chemSystemic && (
-              <div>
-                <strong className="text-[#0F172A]">Sistemik / penetran:</strong>{' '}
-                <FormattedRichText text={activeTreatment.chemSystemic} />
+
+              {/* Sistemik / Penetran */}
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="border-b border-slate-200 pb-2 space-y-1">
+                  <h5 className="text-sm font-extrabold text-[#0F172A]">
+                    2. Sistemik / Penetran
+                  </h5>
+                  {activeTreatment.chemSystemic && (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      <FormattedRichText text={activeTreatment.chemSystemic} />
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2.5">
+                  {activeTreatment.systemicBrands.map((item, idx) => {
+                    const tierStyles =
+                      item.tier === 'konservatif'
+                        ? {
+                            card: 'border-emerald-200 bg-emerald-50/45',
+                            badge: 'bg-[#1B4332] text-white',
+                          }
+                        : item.tier === 'moderat'
+                          ? {
+                              card: 'border-amber-200 bg-amber-50/45',
+                              badge: 'bg-[#B58328] text-white',
+                            }
+                          : {
+                              card: 'border-red-200 bg-red-50/45',
+                              badge: 'bg-[#9B2226] text-white',
+                            };
+                    return (
+                      <div
+                        key={`systemic-${activeTreatment.optId}-${item.tier}-${idx}`}
+                        className={`rounded-xl border p-3 space-y-1.5 ${tierStyles.card}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-extrabold uppercase tracking-wide ${tierStyles.badge}`}
+                          >
+                            {idx + 1}. Kelas {item.tierLabel}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-600 tabular-nums">
+                            {item.moaCode}
+                          </span>
+                        </div>
+                        <div className="text-sm font-extrabold text-[#0F172A]">
+                          {item.brandName}
+                        </div>
+                        <div className="text-xs text-slate-700">
+                          <strong>Bahan aktif:</strong> {item.activeIngredient}
+                        </div>
+                        <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-[#0F172A] tabular-nums">
+                          <strong>Dosis aplikasi:</strong> {item.dose}
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          <strong>Cara pakai:</strong>{' '}
+                          <FormattedRichText text={item.applicationMethod} />
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            )}
+            </div>
+
             {activeTreatment.chemCaution && (
-              <div>
-                <strong className="text-[#0F172A]">Batasan penting:</strong>{' '}
+              <div className="p-3 rounded-xl bg-[#FDF6E7] border border-[#B58328]/40 text-xs text-[#7A5512] leading-relaxed">
+                <strong>Batasan penting:</strong>{' '}
                 <FormattedRichText text={activeTreatment.chemCaution} />
               </div>
             )}

@@ -34,9 +34,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <nav
       aria-label="Navigasi Bawah Lapangan"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 h-16 px-2"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 min-h-16 px-2 pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 items-center h-full max-w-md mx-auto">
+      <div className="grid grid-cols-5 items-center h-16 max-w-md mx-auto">
         {leftTabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (

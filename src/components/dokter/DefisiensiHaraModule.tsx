@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -27,6 +27,7 @@ import {
   mapHaraToReportBase,
   type ScreeningMode,
 } from '../../utils/diagnosticEngine';
+import { getLocalIsoDate } from '../../utils/formHelpers';
 import { DiagnosticImage, FormattedRichText } from './FormattedRichText';
 
 interface DefisiensiHaraModuleProps {
@@ -60,6 +61,13 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
   const [photoCoords, setPhotoCoords] = useState('');
   const [notes, setNotes] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    setHasGpsPhoto(false);
+    setPhotoCoords('');
+    setNotes('');
+    setSavedMsg('');
+  }, [block.id]);
 
   // Ensure selected nutrient remains valid if switching from Expert -> Simple
   const activeNutrientId: HaraNutrientId = nutrientEntries.some(
@@ -97,7 +105,7 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
 
   const handleSaveToFieldLog = () => {
     const base = mapHaraToReportBase(activeNutrientId);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalIsoDate();
     const recheckDate = addMonthsToIsoDate(today, 3);
     onSaveDiagnosticReport({
       block_id: block.id,
@@ -478,6 +486,7 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
                 <input
                   id="hara-log-notes"
                   type="text"
+                  maxLength={1000}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Mis. 6 pokok di baris 4 dekat parit drainase"

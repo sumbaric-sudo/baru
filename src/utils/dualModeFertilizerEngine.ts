@@ -367,7 +367,7 @@ function compute50KgSacks(totalKg: number): number {
 }
 
 export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpksPlanResult {
-  const safeArea = Math.max(0.1, input.areaHa || 1);
+  const safeArea = Math.max(0.01, input.areaHa || 1);
   const sph = Math.max(1, Math.round(input.sph ?? 136));
   const totalPalms =
     input.totalPalms && input.totalPalms > 0
@@ -933,7 +933,7 @@ export function getExpertGateTier(score: number): ExpertChemicalGateTier {
 export function calculateExpertPrecisionPlan(
   input: ExpertPrecisionInput
 ): ExpertPrecisionPlanResult {
-  const safeArea = Math.max(0.1, input.areaHa || 1);
+  const safeArea = Math.max(0.01, input.areaHa || 1);
   const sph = Math.max(1, Math.round(input.sph ?? 136));
   const totalPalms =
     input.totalPalms && input.totalPalms > 0

@@ -38,6 +38,7 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedUser() && (
         request.auth.token.email.lower() == 'febri.whae29@gmail.com' ||
+        request.auth.token.email.lower() == 'adriantofebri6@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -293,7 +294,7 @@ service cloud.firestore {
 
     match /blocks/{blockId} {
       allow get: if isValidId(blockId) && (
-        (isSignedIn() && existing().ownerUid == request.auth.uid) || isAdmin()
+        (isSignedIn() && (resource == null || existing().ownerUid == request.auth.uid)) || isAdmin()
       );
       allow list: if (isSignedIn() && existing().ownerUid == request.auth.uid) || isAdmin();
       allow create: if isVerifiedUser()
@@ -408,7 +409,9 @@ service cloud.firestore {
           && incoming().block_id == existing().block_id
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['description']);
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'type', 'category', 'description', 'amount_idr'
+          ]);
         allow delete: if isVerifiedUser()
           && isValidId(blockId)
           && isValidId(entryId)

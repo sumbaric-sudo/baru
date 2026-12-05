@@ -215,9 +215,23 @@ export const GardenLocationPicker: React.FC<GardenLocationPickerProps> = ({
   const [mapTypeId, setMapTypeId] = useState<'roadmap' | 'hybrid'>('hybrid');
   const [panTrigger, setPanTrigger] = useState(0);
 
-  // Sync text inputs when coords change externally (GPS, map click, initial state)
+  const prevCoordsRef = React.useRef<GardenCoordinates | null>(coords);
+
+  // Sync text inputs when coords change externally (GPS, map click, external clear, initial state)
   useEffect(() => {
-    if (!coords) return;
+    const hadCoords = prevCoordsRef.current !== null;
+    prevCoordsRef.current = coords;
+
+    if (!coords) {
+      if (hadCoords) {
+        setLatInput('');
+        setLngInput('');
+        setManualError('');
+        setStatusNotice('');
+      }
+      return;
+    }
+
     const parsedLat = Number(latInput.replace(',', '.'));
     const parsedLng = Number(lngInput.replace(',', '.'));
     if (

@@ -125,7 +125,10 @@ export function calculateBlockMetrics(
 
   const recommendedSacksYear = plan.doses.reduce((sum, d) => sum + d.totalSacksYear, 0);
   const blockFerts = fertilizations.filter((f) => f.block_id === block.id);
-  const realizedSacksYear = blockFerts.reduce((sum, f) => sum + f.sacks_used, 0);
+  const realizedSacksYear = blockFerts.reduce(
+    (sum, f) => sum + (Number.isFinite(f.sacks_used) ? Math.max(0, f.sacks_used) : 0),
+    0
+  );
   const fertilizerCompliancePct =
     recommendedSacksYear > 0
       ? Math.min(100, Math.round((realizedSacksYear / recommendedSacksYear) * 100))
@@ -241,9 +244,11 @@ export function aggregateResearchMetrics(
     return true;
   });
 
+  const sortedDiagnostics = [...diagnostics].sort((a, b) => b.date.localeCompare(a.date));
+
   const rows: ResearcherRow[] = filteredBlocks.map((block) => {
-    const metrics = calculateBlockMetrics(block, harvests, fertilizations, cashbook, diagnostics);
-    const blockCrit = diagnostics.find(
+    const metrics = calculateBlockMetrics(block, harvests, fertilizations, cashbook, sortedDiagnostics);
+    const blockCrit = sortedDiagnostics.find(
       (d) =>
         d.block_id === block.id &&
         d.gate_tier === 'VERIFIED_FIELD_SCREENING' &&
@@ -281,7 +286,7 @@ export function aggregateResearchMetrics(
   const filteredBlockIds = new Set(filteredBlocks.map((b) => b.id));
   const blockMap = new Map(filteredBlocks.map((b) => [b.id, b]));
 
-  const criticalOptReports = diagnostics
+  const criticalOptReports = sortedDiagnostics
     .filter(
       (d) =>
         filteredBlockIds.has(d.block_id) &&

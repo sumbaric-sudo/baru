@@ -14,6 +14,7 @@ import {
   generateResearchCsv,
   type ResearchFilter,
 } from '../utils/farmMetrics';
+import { getLocalIsoDate } from '../utils/formHelpers';
 
 interface ResearcherDashboardViewProps {
   blocks: BlockProfile[];
@@ -77,7 +78,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `dataset_penelitian_sawit_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `dataset_penelitian_sawit_${getLocalIsoDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -143,7 +144,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
       {/* Filter Bar */}
       <section
         aria-label="Filter Variabel Penelitian"
-        className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
       >
         <div>
           <label htmlFor="res-village" className="block text-xs font-bold text-slate-700 mb-1">
@@ -212,7 +213,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
 
       {/* Program Aggregation KPI Cards */}
       <section aria-label="Kartu Agregasi Program Pengabdian" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-5">
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5">
           <div className="text-xs font-bold text-slate-600 uppercase">
             Petani Binaan &amp; Luas Lahan
           </div>
@@ -227,7 +228,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-5">
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5">
           <div className="text-xs font-bold text-slate-600 uppercase">
             Rata-rata Produktivitas &amp; BJR
           </div>
@@ -242,7 +243,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-5">
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5">
           <div className="text-xs font-bold text-slate-600 uppercase">
             Kepatuhan Pemupukan PMH
           </div>
@@ -261,10 +262,10 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
         </div>
 
         <div
-          className={`rounded-2xl border-[1.5px] p-5 ${
+          className={`rounded-2xl border p-5 shadow-xs ${
             agg.criticalOptCasesCount > 0
-              ? 'bg-[#FDECEC] border-[#9B2226] text-[#9B2226]'
-              : 'bg-white border-[#CBD5E1] text-[#1B4332]'
+              ? 'bg-[#FDECEC] border-[#9B2226]/60 text-[#9B2226]'
+              : 'bg-white border-slate-200/90 text-[#1B4332]'
           }`}
         >
           <div className="text-xs font-bold uppercase">Peringatan Dini OPT Kritis</div>
@@ -283,7 +284,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
       </section>
 
       {/* Cohort Comparison Strip */}
-      <section className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-5 space-y-3">
+      <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-3">
         <h2 className="text-base font-bold text-[#0F172A]">
           Perbandingan Kinerja per Kelompok Perlakuan Riset
         </h2>
@@ -359,7 +360,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
       )}
 
       {/* Farmer Comparison Table */}
-      <section className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] overflow-hidden">
+      <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[#0F172A]">
             Tabel Evaluasi &amp; Perbandingan Antar-Petani Binaan

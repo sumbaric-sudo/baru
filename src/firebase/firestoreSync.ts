@@ -1,9 +1,11 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
   limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -46,10 +48,26 @@ export async function fetchUserCloudFarmData(
   const blocksPath = 'blocks';
   let blocks: BlockProfile[] = [];
   try {
-    const blocksQuery = isAdmin
-      ? query(collection(db, blocksPath), limit(200))
-      : query(collection(db, blocksPath), where('ownerUid', '==', uid), limit(25));
-    const snap = await getDocs(blocksQuery);
+    let snap;
+    if (isAdmin) {
+      try {
+        snap = await getDocs(query(collection(db, blocksPath), limit(200)));
+      } catch (adminErr) {
+        const errMsg = adminErr instanceof Error ? adminErr.message : String(adminErr);
+        if (errMsg.includes('Missing or insufficient permissions') || errMsg.includes('permission-denied')) {
+          snap = await getDocs(
+            query(collection(db, blocksPath), where('ownerUid', '==', uid), limit(25))
+          );
+        } else {
+          throw adminErr;
+        }
+      }
+    } else {
+      snap = await getDocs(
+        query(collection(db, blocksPath), where('ownerUid', '==', uid), limit(25))
+      );
+    }
+
     blocks = snap.docs.map((d) => {
       const data = d.data();
       return {
@@ -84,16 +102,16 @@ export async function fetchUserCloudFarmData(
   for (const blk of blocks) {
     const bid = sanitizeDocId(blk.id);
     const [hSnap, fSnap, cSnap, dSnap] = await Promise.all([
-      getDocs(query(collection(db, `blocks/${bid}/harvests`), limit(50))).catch((err) =>
+      getDocs(query(collection(db, `blocks/${bid}/harvests`), orderBy('date', 'desc'), limit(50))).catch((err) =>
         handleFirestoreError(err, OperationType.LIST, `blocks/${bid}/harvests`)
       ),
-      getDocs(query(collection(db, `blocks/${bid}/fertilizations`), limit(50))).catch((err) =>
+      getDocs(query(collection(db, `blocks/${bid}/fertilizations`), orderBy('date', 'desc'), limit(50))).catch((err) =>
         handleFirestoreError(err, OperationType.LIST, `blocks/${bid}/fertilizations`)
       ),
-      getDocs(query(collection(db, `blocks/${bid}/cashbook`), limit(100))).catch((err) =>
+      getDocs(query(collection(db, `blocks/${bid}/cashbook`), orderBy('date', 'desc'), limit(100))).catch((err) =>
         handleFirestoreError(err, OperationType.LIST, `blocks/${bid}/cashbook`)
       ),
-      getDocs(query(collection(db, `blocks/${bid}/diagnostics`), limit(50))).catch((err) =>
+      getDocs(query(collection(db, `blocks/${bid}/diagnostics`), orderBy('date', 'desc'), limit(50))).catch((err) =>
         handleFirestoreError(err, OperationType.LIST, `blocks/${bid}/diagnostics`)
       ),
     ]);
@@ -178,14 +196,37 @@ export async function fetchUserCloudFarmData(
 export async function saveBlockToFirestore(block: BlockProfile, ownerUid: string): Promise<void> {
   const bid = sanitizeDocId(block.id);
   const path = `blocks/${bid}`;
+  const blockRef = doc(db, 'blocks', bid);
+  const payload = buildFirestoreBlockPayload(block, ownerUid);
   try {
-    await setDoc(doc(db, 'blocks', bid), {
-      ...buildFirestoreBlockPayload(block, ownerUid),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    const existingSnap = await getDoc(blockRef);
+    if (!existingSnap.exists()) {
+      await setDoc(blockRef, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(blockRef, {
+        farmer_name: payload.farmer_name,
+        village_name: payload.village_name,
+        farmer_group_code: payload.farmer_group_code,
+        treatment_cohort: payload.treatment_cohort,
+        block_name: payload.block_name,
+        area_ha: payload.area_ha,
+        planting_year: payload.planting_year,
+        total_palms: payload.total_palms,
+        soil_type: payload.soil_type,
+        topography: payload.topography,
+        seed_status: payload.seed_status,
+        center_lat: payload.center_lat,
+        center_lng: payload.center_lng,
+        lab_correction: payload.lab_correction,
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, path);
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
@@ -234,24 +275,74 @@ export async function updateBlockProfileInFirestore(
   }
 }
 
+export interface RemoteBlockMeta {
+  exists: boolean;
+  ownerUid?: string;
+}
+
+export async function getRemoteBlockMeta(blockId: string): Promise<RemoteBlockMeta> {
+  const bid = sanitizeDocId(blockId);
+  try {
+    const snap = await getDoc(doc(db, 'blocks', bid));
+    if (!snap.exists()) {
+      return { exists: false };
+    }
+    const ownerUid = snap.data()?.ownerUid;
+    return {
+      exists: true,
+      ownerUid: typeof ownerUid === 'string' && ownerUid.length > 0 ? ownerUid : undefined,
+    };
+  } catch {
+    return { exists: false };
+  }
+}
+
+export async function blockExistsInFirestore(blockId: string): Promise<boolean> {
+  const meta = await getRemoteBlockMeta(blockId);
+  return meta.exists;
+}
+
 export async function saveHarvestToFirestore(
   harvest: HarvestLog,
   cashEntry: CashbookEntry,
-  ownerUid: string
+  ownerUid: string,
+  options: { skipIfExists?: boolean } = {}
 ): Promise<void> {
   const bid = sanitizeDocId(harvest.block_id);
   const hid = sanitizeDocId(harvest.id);
   const cid = sanitizeDocId(cashEntry.id);
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'blocks', bid, 'harvests', hid), {
-    ...buildFirestoreHarvestPayload(harvest, ownerUid),
-    createdAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'blocks', bid, 'cashbook', cid), {
-    ...buildFirestoreCashbookPayload(cashEntry, ownerUid),
-    createdAt: serverTimestamp(),
-  });
+  const harvestRef = doc(db, 'blocks', bid, 'harvests', hid);
+  const cashRef = doc(db, 'blocks', bid, 'cashbook', cid);
   try {
+    const batch = writeBatch(db);
+    let hasWrites = false;
+    if (options.skipIfExists) {
+      const [hSnap, cSnap] = await Promise.all([getDoc(harvestRef), getDoc(cashRef)]);
+      if (!hSnap.exists()) {
+        batch.set(harvestRef, {
+          ...buildFirestoreHarvestPayload(harvest, ownerUid),
+          createdAt: serverTimestamp(),
+        });
+        hasWrites = true;
+      }
+      if (!cSnap.exists()) {
+        batch.set(cashRef, {
+          ...buildFirestoreCashbookPayload(cashEntry, ownerUid),
+          createdAt: serverTimestamp(),
+        });
+        hasWrites = true;
+      }
+      if (!hasWrites) return;
+    } else {
+      batch.set(harvestRef, {
+        ...buildFirestoreHarvestPayload(harvest, ownerUid),
+        createdAt: serverTimestamp(),
+      });
+      batch.set(cashRef, {
+        ...buildFirestoreCashbookPayload(cashEntry, ownerUid),
+        createdAt: serverTimestamp(),
+      });
+    }
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `blocks/${bid}/harvests/${hid}`);
@@ -261,23 +352,53 @@ export async function saveHarvestToFirestore(
 export async function saveFertilizationToFirestore(
   fert: FertilizationLog,
   cashEntries: CashbookEntry[],
-  ownerUid: string
+  ownerUid: string,
+  options: { skipIfExists?: boolean } = {}
 ): Promise<void> {
   const bid = sanitizeDocId(fert.block_id);
   const fid = sanitizeDocId(fert.id);
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'blocks', bid, 'fertilizations', fid), {
-    ...buildFirestoreFertilizationPayload(fert, ownerUid),
-    createdAt: serverTimestamp(),
-  });
-  for (const ce of cashEntries) {
-    const cid = sanitizeDocId(ce.id);
-    batch.set(doc(db, 'blocks', bid, 'cashbook', cid), {
-      ...buildFirestoreCashbookPayload(ce, ownerUid),
-      createdAt: serverTimestamp(),
-    });
-  }
+  const fertRef = doc(db, 'blocks', bid, 'fertilizations', fid);
   try {
+    const batch = writeBatch(db);
+    let hasWrites = false;
+    if (options.skipIfExists) {
+      const fSnap = await getDoc(fertRef);
+      if (!fSnap.exists()) {
+        batch.set(fertRef, {
+          ...buildFirestoreFertilizationPayload(fert, ownerUid),
+          createdAt: serverTimestamp(),
+        });
+        hasWrites = true;
+      }
+      if (cashEntries.length > 0) {
+        const cSnaps = await Promise.all(
+          cashEntries.map((ce) => getDoc(doc(db, 'blocks', bid, 'cashbook', sanitizeDocId(ce.id))))
+        );
+        cashEntries.forEach((ce, idx) => {
+          if (!cSnaps[idx].exists()) {
+            const cid = sanitizeDocId(ce.id);
+            batch.set(doc(db, 'blocks', bid, 'cashbook', cid), {
+              ...buildFirestoreCashbookPayload(ce, ownerUid),
+              createdAt: serverTimestamp(),
+            });
+            hasWrites = true;
+          }
+        });
+      }
+      if (!hasWrites) return;
+    } else {
+      batch.set(fertRef, {
+        ...buildFirestoreFertilizationPayload(fert, ownerUid),
+        createdAt: serverTimestamp(),
+      });
+      for (const ce of cashEntries) {
+        const cid = sanitizeDocId(ce.id);
+        batch.set(doc(db, 'blocks', bid, 'cashbook', cid), {
+          ...buildFirestoreCashbookPayload(ce, ownerUid),
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `blocks/${bid}/fertilizations/${fid}`);
@@ -286,13 +407,19 @@ export async function saveFertilizationToFirestore(
 
 export async function saveCashbookToFirestore(
   entry: CashbookEntry,
-  ownerUid: string
+  ownerUid: string,
+  options: { skipIfExists?: boolean } = {}
 ): Promise<void> {
   const bid = sanitizeDocId(entry.block_id);
   const cid = sanitizeDocId(entry.id);
   const path = `blocks/${bid}/cashbook/${cid}`;
+  const cashRef = doc(db, 'blocks', bid, 'cashbook', cid);
   try {
-    await setDoc(doc(db, 'blocks', bid, 'cashbook', cid), {
+    if (options.skipIfExists) {
+      const existing = await getDoc(cashRef);
+      if (existing.exists()) return;
+    }
+    await setDoc(cashRef, {
       ...buildFirestoreCashbookPayload(entry, ownerUid),
       createdAt: serverTimestamp(),
     });
@@ -301,15 +428,65 @@ export async function saveCashbookToFirestore(
   }
 }
 
+export async function updateCashbookInFirestore(
+  entry: CashbookEntry,
+  ownerUid: string
+): Promise<void> {
+  const bid = sanitizeDocId(entry.block_id);
+  const cid = sanitizeDocId(entry.id);
+  const path = `blocks/${bid}/cashbook/${cid}`;
+  const cashRef = doc(db, 'blocks', bid, 'cashbook', cid);
+  const payload = buildFirestoreCashbookPayload(entry, ownerUid);
+  try {
+    const existing = await getDoc(cashRef);
+    if (!existing.exists()) {
+      await setDoc(cashRef, {
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(cashRef, {
+        date: payload.date,
+        type: payload.type,
+        category: payload.category,
+        description: payload.description,
+        amount_idr: payload.amount_idr,
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCashbookFromFirestore(
+  blockId: string,
+  entryId: string
+): Promise<void> {
+  const bid = sanitizeDocId(blockId);
+  const cid = sanitizeDocId(entryId);
+  const path = `blocks/${bid}/cashbook/${cid}`;
+  try {
+    await deleteDoc(doc(db, 'blocks', bid, 'cashbook', cid));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
 export async function saveDiagnosticToFirestore(
   report: DiagnosticReport,
-  ownerUid: string
+  ownerUid: string,
+  options: { skipIfExists?: boolean } = {}
 ): Promise<void> {
   const bid = sanitizeDocId(report.block_id);
   const did = sanitizeDocId(report.id);
   const path = `blocks/${bid}/diagnostics/${did}`;
+  const diagRef = doc(db, 'blocks', bid, 'diagnostics', did);
   try {
-    await setDoc(doc(db, 'blocks', bid, 'diagnostics', did), {
+    if (options.skipIfExists) {
+      const existing = await getDoc(diagRef);
+      if (existing.exists()) return;
+    }
+    await setDoc(diagRef, {
       ...buildFirestoreDiagnosticPayload(report, ownerUid),
       createdAt: serverTimestamp(),
     });
@@ -332,25 +509,29 @@ export async function seedBlockSnapshotToFirestore(
   seededCashbook: CashbookEntry[];
   seededDiagnostics: DiagnosticReport[];
 }> {
-  const userScopedId = sanitizeDocId(`${block.id}-${ownerUid.slice(0, 8)}`);
+  const uidSuffix = ownerUid.slice(0, 8);
+  const userScopedId = block.id.endsWith(`-${uidSuffix}`)
+    ? sanitizeDocId(block.id)
+    : sanitizeDocId(`${block.id}-${uidSuffix}`);
   const scopedBlock: BlockProfile = { ...block, id: userScopedId, ownerUid };
   const blockRef = doc(db, 'blocks', userScopedId);
 
   // Write parent block first so Firestore rules' exists(/blocks/{blockId}) passes for subcollections
   try {
     const existingSnap = await getDoc(blockRef);
+    const payload = buildFirestoreBlockPayload(scopedBlock, ownerUid);
     if (!existingSnap.exists()) {
       await setDoc(blockRef, {
-        ...buildFirestoreBlockPayload(scopedBlock, ownerUid),
+        ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(blockRef, {
-        block_name: scopedBlock.block_name.slice(0, 120),
-        area_ha: Math.min(10000, Math.max(0.01, Number(scopedBlock.area_ha) || 1)),
-        total_palms: Math.min(1000000, Math.max(1, Math.round(Number(scopedBlock.total_palms) || 136))),
-        lab_correction: sanitizeLabCorrection(scopedBlock.lab_correction),
+        block_name: payload.block_name,
+        area_ha: payload.area_ha,
+        total_palms: payload.total_palms,
+        lab_correction: payload.lab_correction,
         updatedAt: serverTimestamp(),
       });
       return {

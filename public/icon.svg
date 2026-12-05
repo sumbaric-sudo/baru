@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#1B4332"/>
+  <circle cx="256" cy="256" r="196" fill="#2D6A4F" opacity="0.38"/>
+  <!-- Shield / Book Spine Silhouette -->
+  <path d="M256 92 C196 112 146 118 146 118 L146 266 C146 346 212 394 256 416 C300 394 366 346 366 266 L366 118 C366 118 316 112 256 92 Z" fill="none" stroke="#F59E0B" stroke-width="14" stroke-linejoin="round" opacity="0.92"/>
+  <!-- Stylized Oil Palm Fronds -->
+  <path d="M256 356 C256 292 256 232 256 176" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+  <path d="M256 268 C222 246 184 222 170 186 C206 188 238 216 256 248 Z" fill="#FFFFFF"/>
+  <path d="M256 268 C290 246 328 222 342 186 C306 188 274 216 256 248 Z" fill="#FFFFFF"/>
+  <path d="M256 226 C230 202 204 176 198 144 C228 152 248 182 256 208 Z" fill="#D8F3DC"/>
+  <path d="M256 226 C282 202 308 176 314 144 C284 152 264 182 256 208 Z" fill="#D8F3DC"/>
+  <!-- Central Crown & Golden FFB Fruit Accent -->
+  <path d="M256 186 C242 162 242 134 256 116 C270 134 270 162 256 186 Z" fill="#FFFFFF"/>
+  <circle cx="236" cy="300" r="14" fill="#F59E0B"/>
+  <circle cx="276" cy="300" r="14" fill="#F59E0B"/>
+  <circle cx="256" cy="322" r="15" fill="#D4A373"/>
+  <path d="M214 358 L298 358" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
+</svg>

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, RefreshCw, Sprout, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Loader2, Lock, RefreshCw, Sprout, X } from 'lucide-react';
 import { HeaderBar } from './components/HeaderBar';
 import { AuthGateView } from './components/AuthGateView';
 import { OnboardingSetupView } from './components/OnboardingSetupView';
@@ -12,6 +12,7 @@ import { ResearcherDashboardView } from './components/ResearcherDashboardView';
 import { ResearcherAuthModal } from './components/ResearcherAuthModal';
 import { QuickActionModal, type QuickModalMode } from './components/QuickActionModal';
 import { ProfileSettingsModal } from './components/ProfileSettingsModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { useFirebase } from './firebase/FirebaseContext';
 import { useFarmStore } from './store/useFarmStore';
 import type { ActiveTab, UserRole } from './types/agronomy';
@@ -19,9 +20,8 @@ import type { ActiveTab, UserRole } from './types/agronomy';
 const GMP_QUOTA_DOCS_URL =
   'https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors';
 
-function formatReadableError(err: Error | null, fallbackText: string): string {
-  if (!err && !fallbackText) return '';
-  const raw = err?.message ?? fallbackText;
+function formatSingleError(raw: string): string {
+  if (!raw) return '';
   try {
     const parsed = JSON.parse(raw);
     if (parsed?.error) {
@@ -33,6 +33,14 @@ function formatReadableError(err: Error | null, fallbackText: string): string {
   return raw;
 }
 
+function formatReadableError(err: Error | null, authErrText: string): string {
+  const parts = [
+    err?.message ? formatSingleError(err.message) : '',
+    authErrText ? formatSingleError(authErrText) : '',
+  ].filter(Boolean);
+  return Array.from(new Set(parts)).join(' · ');
+}
+
 export default function App() {
   const {
     user,
@@ -42,6 +50,7 @@ export default function App() {
     authError,
     clearAuthError,
     signInWithGoogle,
+    switchGoogleAccount,
     signOutFirebase,
   } = useFirebase();
   const {
@@ -56,6 +65,7 @@ export default function App() {
     completeLocationOnboarding,
     resetLocationOnboarding,
     refreshFromCloud,
+    syncPendingForAccountChange,
     setRole,
     setFarmerMode,
     setActiveTab,
@@ -70,16 +80,26 @@ export default function App() {
     addHarvest,
     addFertilization,
     addCashbookEntry,
+    updateCashbookEntry,
+    deleteCashbookEntry,
     addDiagnosticReport,
   } = useFarmStore();
 
   const [quickModalOpen, setQuickModalOpen] = useState(false);
   const [quickModalMode, setQuickModalMode] = useState<QuickModalMode>('menu');
+  const [fertFormSignal, setFertFormSignal] = useState(0);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileSavedNotice, setProfileSavedNotice] = useState('');
+  const [accountActionBusy, setAccountActionBusy] = useState(false);
+  const [pendingAccountPrompt, setPendingAccountPrompt] = useState<{
+    action: 'sign_out' | 'switch_account';
+    remainingPending: number;
+    errorMessage: string;
+  } | null>(null);
 
   // Server-issued Bearer token held strictly in React memory (never localStorage/sessionStorage)
   const [researcherToken, setResearcherToken] = useState<string | null>(null);
+  const researcherTokenRef = useRef<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
@@ -88,6 +108,12 @@ export default function App() {
     window.addEventListener('gmp-quota-exceeded', handler);
     return () => window.removeEventListener('gmp-quota-exceeded', handler);
   }, []);
+
+  useEffect(() => {
+    if (!profileSavedNotice) return;
+    const timer = window.setTimeout(() => setProfileSavedNotice(''), 7000);
+    return () => window.clearTimeout(timer);
+  }, [profileSavedNotice]);
 
   const isResearcherAuthenticated = Boolean(researcherToken);
   const effectiveRole: UserRole =
@@ -120,15 +146,17 @@ export default function App() {
   };
 
   const lockResearcherSession = useCallback(() => {
-    if (researcherToken) {
+    const token = researcherTokenRef.current;
+    if (token) {
       fetch('/api/researcher-auth/logout', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${researcherToken}` },
+        headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {});
     }
+    researcherTokenRef.current = null;
     setResearcherToken(null);
     setRole('farmer_binaan');
-  }, [researcherToken, setRole]);
+  }, [setRole]);
 
   const handleRequestRoleChange = (targetRole: UserRole) => {
     if (targetRole === 'researcher_admin') {
@@ -152,12 +180,84 @@ export default function App() {
   };
 
   const handleAuthenticated = (token: string) => {
+    researcherTokenRef.current = token;
     setResearcherToken(token);
     setRole('researcher_admin');
     void refreshFromCloud();
   };
 
-  const handleSignOut = () => {
+  // Reset modal & researcher privilege state cleanly whenever Google account UID changes
+  const prevUidRef = useRef<string | null>(user?.uid ?? null);
+  useEffect(() => {
+    const nextUid = user?.uid ?? null;
+    if (prevUidRef.current !== nextUid) {
+      const hadPreviousUser = Boolean(prevUidRef.current);
+      prevUidRef.current = nextUid;
+      lockResearcherSession();
+      setProfileModalOpen(false);
+      setQuickModalOpen(false);
+      setAuthModalOpen(false);
+      setPendingAccountPrompt(null);
+      setAccountActionBusy(false);
+      if (hadPreviousUser && nextUid) {
+        const nextLabel = user?.displayName || user?.email || 'akun baru';
+        setProfileSavedNotice(
+          `Berhasil beralih ke akun Google ${nextLabel}. Data kebun akun ini sedang disinkronkan.`
+        );
+      } else if (!nextUid) {
+        setProfileSavedNotice('');
+      }
+    }
+  }, [user?.uid, user?.displayName, user?.email, lockResearcherSession]);
+
+  const executeAccountAction = useCallback(
+    async (action: 'sign_out' | 'switch_account', options?: { skipSync?: boolean }) => {
+      if (accountActionBusy) return;
+      setAccountActionBusy(true);
+      try {
+        if (!options?.skipSync) {
+          const syncRes = await syncPendingForAccountChange();
+          if (!syncRes.ok) {
+            setPendingAccountPrompt({
+              action,
+              remainingPending: syncRes.remainingPending,
+              errorMessage:
+                syncRes.errorMessage ||
+                'Sebagian data lokal belum berhasil disinkronkan ke cloud.',
+            });
+            return;
+          }
+        }
+
+        setPendingAccountPrompt(null);
+        if (action === 'sign_out') {
+          lockResearcherSession();
+          setProfileSavedNotice('');
+          await signOutFirebase();
+        } else {
+          const res = await switchGoogleAccount();
+          if (res.status === 'same_account') {
+            await refreshFromCloud();
+            setProfileSavedNotice(
+              `Akun aktif tetap ${res.displayName || res.email || 'akun ini'}. Data cloud telah disegarkan.`
+            );
+          }
+        }
+      } finally {
+        setAccountActionBusy(false);
+      }
+    },
+    [
+      accountActionBusy,
+      syncPendingForAccountChange,
+      lockResearcherSession,
+      signOutFirebase,
+      switchGoogleAccount,
+      refreshFromCloud,
+    ]
+  );
+
+  const handleSignOutImmediate = () => {
     lockResearcherSession();
     void signOutFirebase();
   };
@@ -165,18 +265,21 @@ export default function App() {
   // Step 0: Enforce mandatory Google Account registration / sign-in before using the app
   if (!authReady || !user || !user.emailVerified) {
     return (
-      <AuthGateView
-        isCheckingSession={!authReady}
-        signingIn={signingIn}
-        needsVerification={Boolean(authReady && user && !user.emailVerified)}
-        userEmail={user?.email}
-        authError={authError}
-        onClearError={clearAuthError}
-        onSignInWithGoogle={() => {
-          void signInWithGoogle();
-        }}
-        onSignOut={handleSignOut}
-      />
+      <>
+        <OfflineIndicator />
+        <AuthGateView
+          isCheckingSession={!authReady}
+          signingIn={signingIn}
+          needsVerification={Boolean(authReady && user && !user.emailVerified)}
+          userEmail={user?.email}
+          authError={authError}
+          onClearError={clearAuthError}
+          onSignInWithGoogle={() => {
+            void signInWithGoogle();
+          }}
+          onSignOut={handleSignOutImmediate}
+        />
+      </>
     );
   }
 
@@ -216,9 +319,92 @@ export default function App() {
     </div>
   ) : null;
 
+  const readableSyncOrAuthError = formatReadableError(cloudSyncError, authError);
+
+  const accountSyncPromptModal = pendingAccountPrompt ? (
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !accountActionBusy) {
+          setPendingAccountPrompt(null);
+        }
+      }}
+      className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="account-sync-prompt-title"
+    >
+      <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#FDF6E7] border border-[#B58328]/50 text-[#B58328] flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <h2 id="account-sync-prompt-title" className="text-base font-extrabold text-[#0F172A]">
+              Sinkronisasi Data Belum Selesai
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Masih ada{' '}
+              <strong>
+                {pendingAccountPrompt.remainingPending > 0
+                  ? `${pendingAccountPrompt.remainingPending} data`
+                  : 'perubahan lokal'}
+              </strong>{' '}
+              yang belum berhasil dikirim ke cloud ({pendingAccountPrompt.errorMessage}).
+            </p>
+            <p className="text-xs text-slate-500">
+              Jika tetap melanjutkan tanpa sinkron, data lokal tetap aman tersimpan di perangkat ini untuk akun saat ini.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 pt-1">
+          <button
+            type="button"
+            disabled={accountActionBusy}
+            onClick={() => {
+              void executeAccountAction(pendingAccountPrompt.action);
+            }}
+            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] disabled:opacity-60 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2"
+          >
+            {accountActionBusy ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            )}
+            <span>Coba Sinkronkan Lagi &amp; Lanjutkan</span>
+          </button>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={accountActionBusy}
+              onClick={() => setPendingAccountPrompt(null)}
+              className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={accountActionBusy}
+              onClick={() => {
+                void executeAccountAction(pendingAccountPrompt.action, { skipSync: true });
+              }}
+              className="min-h-[42px] px-3 py-2 rounded-xl border border-[#B58328] bg-[#FDF6E7] hover:bg-amber-100 text-xs font-bold text-[#7A5512]"
+            >
+              {pendingAccountPrompt.action === 'sign_out'
+                ? 'Tetap Keluar Akun'
+                : 'Tetap Ganti Akun'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   if (needsOnboarding) {
     return (
       <>
+        <OfflineIndicator />
         {mapsQuotaBanner}
         <OnboardingSetupView
           initialCloudLoaded={initialCloudLoaded}
@@ -228,13 +414,24 @@ export default function App() {
           userEmail={user.email || ''}
           isFirebaseAdmin={isFirebaseAdmin}
           initialCoords={state.userCoords}
+          syncErrorMessage={readableSyncOrAuthError}
+          onClearSyncError={() => {
+            clearCloudSyncError();
+            clearAuthError();
+          }}
           onCompleteLocation={completeLocationOnboarding}
           onCreateBlock={(blockInput) => {
             addBlock(blockInput);
           }}
           onBackToLocation={resetLocationOnboarding}
           onOpenResearcherAuth={() => setAuthModalOpen(true)}
-          onSignOut={handleSignOut}
+          onSwitchAccount={() => {
+            void executeAccountAction('switch_account');
+          }}
+          onSignOut={() => {
+            void executeAccountAction('sign_out');
+          }}
+          accountActionBusy={accountActionBusy || signingIn}
         />
 
         <ResearcherAuthModal
@@ -242,14 +439,14 @@ export default function App() {
           onClose={() => setAuthModalOpen(false)}
           onAuthenticated={handleAuthenticated}
         />
+        {accountSyncPromptModal}
       </>
     );
   }
 
-  const readableSyncOrAuthError = formatReadableError(cloudSyncError, authError);
-
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col pb-24 md:pb-10">
+      <OfflineIndicator />
       {mapsQuotaBanner}
       <HeaderBar
         role={effectiveRole}
@@ -261,9 +458,11 @@ export default function App() {
         pendingOutboxCount={pendingOutboxCount}
         isResearcherAuthenticated={isResearcherAuthenticated}
         firebaseUserName={firebaseUserName}
+        firebaseUserEmail={user.email}
         firebaseAuthReady={authReady}
         isActiveBlockInCloud={isActiveBlockInCloud}
         cloudSyncing={cloudSyncing}
+        accountActionBusy={accountActionBusy || signingIn}
         onChangeRole={handleRequestRoleChange}
         onLockResearcher={lockResearcherSession}
         onChangeFarmerMode={setFarmerMode}
@@ -271,6 +470,9 @@ export default function App() {
         onSelectBlock={setSelectedBlockId}
         onToggleOffline={toggleOfflineMode}
         onSyncNow={syncOutboxNow}
+        onRefreshCloud={() => {
+          void refreshFromCloud();
+        }}
         onBackupBlockToCloud={() => {
           if (activeBlock) {
             void backupBlockToCloud(activeBlock.id);
@@ -279,12 +481,16 @@ export default function App() {
         onSignInGoogle={() => {
           void signInWithGoogle();
         }}
-        onSignOutGoogle={handleSignOut}
+        onSwitchAccountGoogle={() => {
+          void executeAccountAction('switch_account');
+        }}
+        onSignOutGoogle={() => {
+          void executeAccountAction('sign_out');
+        }}
         onOpenProfile={() => {
           setProfileSavedNotice('');
           setProfileModalOpen(true);
         }}
-        onOpenQuickHarvest={() => openQuickModal('harvest')}
       />
 
       {profileSavedNotice && (
@@ -354,7 +560,7 @@ export default function App() {
               onLockResearcher={lockResearcherSession}
             />
           ) : (
-            <section className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-8 text-center max-w-lg mx-auto space-y-4">
+            <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-8 text-center max-w-lg mx-auto space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-[#2D6A4F]/30 text-[#1B4332] flex items-center justify-center mx-auto">
                 <Lock className="w-6 h-6" aria-hidden="true" />
               </div>
@@ -376,7 +582,7 @@ export default function App() {
         )}
 
         {state.activeTab !== 'peneliti' && !activeBlock && (
-          <section className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-8 text-center max-w-lg mx-auto space-y-4">
+          <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-8 text-center max-w-lg mx-auto space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-[#2D6A4F]/30 text-[#1B4332] flex items-center justify-center mx-auto">
               <Sprout className="w-6 h-6" aria-hidden="true" />
             </div>
@@ -407,10 +613,6 @@ export default function App() {
             diagnostics={state.diagnostics}
             onChangeWeather={setWeatherCondition}
             onOpenQuickHarvest={() => openQuickModal('harvest')}
-            onOpenProfile={() => {
-              setProfileSavedNotice('');
-              setProfileModalOpen(true);
-            }}
             onGoToTab={(tab) => handleTabChange(tab)}
           />
         )}
@@ -420,6 +622,7 @@ export default function App() {
             block={activeBlock}
             farmerMode={state.farmerMode}
             fertilizations={state.fertilizations}
+            openFertFormSignal={fertFormSignal}
             onAddBlock={addBlock}
             onOpenProfile={() => {
               setProfileSavedNotice('');
@@ -452,6 +655,8 @@ export default function App() {
             diagnostics={state.diagnostics}
             onOpenQuickHarvest={() => openQuickModal('harvest')}
             onAddCashEntry={addCashbookEntry}
+            onUpdateCashEntry={updateCashbookEntry}
+            onDeleteCashEntry={deleteCashbookEntry}
             onRequestResearcherAccess={() => handleRequestRoleChange('researcher_admin')}
           />
         )}
@@ -497,8 +702,16 @@ export default function App() {
           selectedBlockId={activeBlock.id}
           harvests={state.harvests}
           onClose={() => setQuickModalOpen(false)}
-          onSaveHarvest={addHarvest}
-          onGoToFertilization={() => handleTabChange('kebun')}
+          onSaveHarvest={(harvest) => {
+            addHarvest(harvest);
+            setProfileSavedNotice(
+              `Panen TBS ${harvest.total_weight_kg.toLocaleString('id-ID')} kg (${harvest.bunches_count} janjang) tersimpan & masuk Buku Kas.`
+            );
+          }}
+          onGoToFertilization={() => {
+            handleTabChange('kebun');
+            setFertFormSignal((n) => n + 1);
+          }}
           onGoToDoctor={() => handleTabChange('dokter')}
         />
       )}
@@ -519,6 +732,11 @@ export default function App() {
         role={effectiveRole}
         weather={state.weather}
         userCoords={state.userCoords}
+        pendingOutboxCount={pendingOutboxCount}
+        isOffline={state.isOffline}
+        lastSyncedAt={state.lastSyncedAt}
+        cloudSyncing={cloudSyncing}
+        accountActionBusy={accountActionBusy || signingIn}
         onSaveBlockProfile={(blockId, updates) => {
           updateBlockProfile(blockId, updates);
           setProfileSavedNotice(
@@ -527,7 +745,15 @@ export default function App() {
         }}
         onUpdateWeather={setWeatherCondition}
         onResetLocationOnboarding={resetLocationOnboarding}
+        onSyncNow={syncOutboxNow}
+        onSwitchAccount={() => {
+          void executeAccountAction('switch_account');
+        }}
+        onSignOutAccount={() => {
+          void executeAccountAction('sign_out');
+        }}
       />
+      {accountSyncPromptModal}
     </div>
   );
 }

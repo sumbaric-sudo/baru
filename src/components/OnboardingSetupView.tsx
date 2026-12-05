@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
+  ArrowLeftRight,
   CheckCircle2,
   CloudRain,
   Compass,
@@ -11,9 +13,11 @@ import {
   ShieldCheck,
   Sprout,
   Sun,
+  X,
 } from 'lucide-react';
 import type { UserCoordinates } from '../store/useFarmStore';
 import { GardenLocationPicker } from './GardenLocationPicker';
+import { parseLocaleNumber, round2 } from '../utils/formHelpers';
 import type {
   BlockProfile,
   SeedStatus,
@@ -31,6 +35,8 @@ interface OnboardingSetupViewProps {
   userEmail: string;
   isFirebaseAdmin: boolean;
   initialCoords: UserCoordinates | null;
+  syncErrorMessage?: string;
+  onClearSyncError?: () => void;
   onCompleteLocation: (
     status: WeatherWindowStatus,
     rainfall7d: number,
@@ -40,7 +46,9 @@ interface OnboardingSetupViewProps {
   onCreateBlock: (block: Omit<BlockProfile, 'id' | 'created_at'>) => void;
   onBackToLocation?: () => void;
   onOpenResearcherAuth: () => void;
+  onSwitchAccount: () => void;
   onSignOut: () => void;
+  accountActionBusy?: boolean;
 }
 
 interface WeatherPreview {
@@ -65,11 +73,15 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
   userEmail,
   isFirebaseAdmin,
   initialCoords,
+  syncErrorMessage,
+  onClearSyncError,
   onCompleteLocation,
   onCreateBlock,
   onBackToLocation,
   onOpenResearcherAuth,
+  onSwitchAccount,
   onSignOut,
+  accountActionBusy = false,
 }) => {
   // Step 1: Location & Weather state
   const [detectingLoc, setDetectingLoc] = useState(false);
@@ -206,32 +218,39 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
     const cleanFarmer = farmerName.trim();
     const cleanBlock = blockName.trim();
     const cleanVillage = villageName.trim();
-    const cleanGroup = groupCode.trim() || 'MANDIRI-01';
-    const areaNum = Number(areaHa);
-    const palmsNum = Math.round(Number(totalPalms));
-    const yearNum = Math.round(Number(plantingYear));
+    const cleanGroup = groupCode.trim().toUpperCase() || 'MANDIRI-01';
+    const areaNumRaw = parseLocaleNumber(areaHa);
+    const areaNum = Number.isFinite(areaNumRaw) ? round2(areaNumRaw) : Number.NaN;
+    const palmsRaw = parseLocaleNumber(totalPalms);
+    const palmsNum = Math.round(palmsRaw);
+    const yearRaw = parseLocaleNumber(plantingYear);
+    const yearNum = Math.round(yearRaw);
 
-    if (!cleanFarmer) {
-      setFormError('Nama pemilik kebun wajib diisi.');
+    if (!cleanFarmer || cleanFarmer.length > 120) {
+      setFormError('Nama pemilik kebun wajib diisi (maksimal 120 karakter).');
       return;
     }
-    if (!cleanBlock) {
-      setFormError('Nama blok / kebun wajib diisi.');
+    if (!cleanBlock || cleanBlock.length > 120) {
+      setFormError('Nama blok / kebun wajib diisi (maksimal 120 karakter).');
       return;
     }
-    if (!cleanVillage) {
-      setFormError('Nama desa / kecamatan kebun wajib diisi.');
+    if (!cleanVillage || cleanVillage.length > 120) {
+      setFormError('Nama desa / kecamatan kebun wajib diisi (maksimal 120 karakter).');
       return;
     }
-    if (!Number.isFinite(areaNum) || areaNum <= 0 || areaNum > 10000) {
-      setFormError('Luas lahan (Ha) harus lebih dari 0.');
+    if (cleanGroup.length > 64) {
+      setFormError('Kelompok tani / KUD maksimal 64 karakter.');
       return;
     }
-    if (!Number.isFinite(palmsNum) || palmsNum <= 0 || palmsNum > 1000000) {
-      setFormError('Jumlah pokok sawit harus lebih dari 0.');
+    if (!Number.isFinite(areaNum) || areaNum < 0.01 || areaNum > 10000) {
+      setFormError('Luas lahan (Ha) harus antara 0,01 sampai 10.000 ha.');
       return;
     }
-    if (!Number.isFinite(yearNum) || yearNum < 1970 || yearNum > 2100) {
+    if (!Number.isFinite(palmsRaw) || palmsNum < 1 || palmsNum > 1000000) {
+      setFormError('Jumlah pokok sawit wajib antara 1 sampai 1.000.000 pohon.');
+      return;
+    }
+    if (!Number.isFinite(yearRaw) || yearNum < 1970 || yearNum > 2100) {
       setFormError('Tahun tanam harus antara 1970 hingga 2100.');
       return;
     }
@@ -281,14 +300,46 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
             )}
             <button
               type="button"
+              onClick={onSwitchAccount}
+              disabled={accountActionBusy}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#2D6A4F]/35 bg-emerald-50/70 hover:bg-emerald-100/80 disabled:opacity-60 font-semibold text-[#1B4332] flex items-center gap-1.5"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Ganti Akun</span>
+            </button>
+            <button
+              type="button"
               onClick={onSignOut}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 font-semibold text-slate-700 flex items-center gap-1.5"
+              disabled={accountActionBusy}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-60 font-semibold text-slate-700 flex items-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Keluar</span>
             </button>
           </div>
         </div>
+
+        {syncErrorMessage && (
+          <div
+            role="alert"
+            className="rounded-xl bg-[#FDECEC] border border-[#9B2226] px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold text-[#9B2226]"
+          >
+            <div className="flex items-start sm:items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+              <span className="break-words whitespace-normal">{syncErrorMessage}</span>
+            </div>
+            {onClearSyncError && (
+              <button
+                type="button"
+                onClick={onClearSyncError}
+                aria-label="Tutup pemberitahuan galat"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-red-100 shrink-0"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Progress indicator */}
         <div className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-6 md:p-8 space-y-6">
@@ -454,6 +505,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                   <input
                     id="onb-farmer"
                     type="text"
+                    maxLength={120}
                     required
                     value={farmerName}
                     onChange={(e) => setFarmerName(e.target.value)}
@@ -469,6 +521,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                   <input
                     id="onb-block"
                     type="text"
+                    maxLength={120}
                     required
                     value={blockName}
                     onChange={(e) => setBlockName(e.target.value)}
@@ -484,6 +537,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                   <input
                     id="onb-village"
                     type="text"
+                    maxLength={120}
                     required
                     value={villageName}
                     onChange={(e) => setVillageName(e.target.value)}
@@ -499,6 +553,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                   <input
                     id="onb-group"
                     type="text"
+                    maxLength={64}
                     required
                     value={groupCode}
                     onChange={(e) => setGroupCode(e.target.value)}
@@ -514,8 +569,9 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                   <input
                     id="onb-area"
                     type="number"
-                    min="0.1"
-                    step="0.1"
+                    min="0.01"
+                    max="10000"
+                    step="any"
                     required
                     value={areaHa}
                     onChange={(e) => setAreaHa(e.target.value)}
@@ -531,6 +587,8 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     id="onb-palms"
                     type="number"
                     min="1"
+                    max="1000000"
+                    step={1}
                     required
                     value={totalPalms}
                     onChange={(e) => setTotalPalms(e.target.value)}
@@ -547,6 +605,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     type="number"
                     min="1970"
                     max="2100"
+                    step={1}
                     required
                     value={plantingYear}
                     onChange={(e) => setPlantingYear(e.target.value)}

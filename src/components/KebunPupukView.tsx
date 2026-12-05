@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   MapPin,
   Plus,
@@ -34,6 +34,7 @@ import {
   type SingleFertilizerOptionId,
 } from '../utils/agronomyEngine';
 import { COHORT_LABELS, formatIdr } from '../utils/farmMetrics';
+import { getLocalIsoDate, isValidIsoDate, parseLocaleNumber, round2 } from '../utils/formHelpers';
 import { DualModeFertilizerSection } from './pupuk/DualModeFertilizerSection';
 import { GardenLocationPicker } from './GardenLocationPicker';
 
@@ -41,6 +42,7 @@ interface KebunPupukViewProps {
   block: BlockProfile;
   farmerMode: FarmerViewMode;
   fertilizations: FertilizationLog[];
+  openFertFormSignal?: number;
   onAddBlock: (block: Omit<BlockProfile, 'id' | 'created_at'>) => void;
   onOpenProfile?: () => void;
   onUpdateLab: (blockId: string, lab: LabCorrection) => void;
@@ -64,6 +66,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
   block,
   farmerMode,
   fertilizations,
+  openFertFormSignal = 0,
   onAddBlock,
   onOpenProfile,
   onUpdateLab,
@@ -106,7 +109,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
 
   // Fertilization Log Form State
   const [showFertForm, setShowFertForm] = useState(false);
-  const [fertDate, setFertDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fertDate, setFertDate] = useState(() => getLocalIsoDate());
   const [fertType, setFertType] = useState<FertilizerType>('UREA');
   const [fertSacks, setFertSacks] = useState('7');
   const [fertLaborCost, setFertLaborCost] = useState('250000');
@@ -115,13 +118,47 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
   const [fertError, setFertError] = useState('');
 
   React.useEffect(() => {
-    setFertSplitPhase(plan.scheduleLabels[0]);
-  }, [plan.scheduleLabels]);
+    if (!plan.scheduleLabels.includes(fertSplitPhase)) {
+      setFertSplitPhase(plan.scheduleLabels[0]);
+    }
+  }, [plan.scheduleLabels, fertSplitPhase]);
+
+  React.useEffect(() => {
+    setFertError('');
+    setRiskConfirmed(false);
+    setFertSavedNotice('');
+  }, [block.id]);
+
+  const fertFormRef = useRef<HTMLElement | null>(null);
+
+  React.useEffect(() => {
+    if (openFertFormSignal > 0) {
+      setFertDate(getLocalIsoDate());
+      setFertError('');
+      setRiskConfirmed(false);
+      setFertSavedNotice('');
+      setShowFertForm(true);
+      const rafId = window.requestAnimationFrame(() => {
+        fertFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+  }, [openFertFormSignal]);
+
+  React.useEffect(() => {
+    if (!showAddBlockModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAddBlockModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAddBlockModal]);
 
   const sackWeight = getSackWeightKg(fertType);
-  const fertSacksNum = Math.max(0, Number(fertSacks) || 0);
-  const fertTotalKg = fertSacksNum * sackWeight;
-  const fertEstCost = fertTotalKg * ESTIMATED_PRICE_PER_KG_IDR[fertType];
+  const parsedSacks = parseLocaleNumber(fertSacks);
+  const fertSacksNum = Number.isFinite(parsedSacks) && parsedSacks > 0 ? round2(parsedSacks) : 0;
+  const fertTotalKg = round2(fertSacksNum * sackWeight);
+  const fertEstCost = Math.round(fertTotalKg * ESTIMATED_PRICE_PER_KG_IDR[fertType]);
 
   const incompatWarning = useMemo(
     () => checkFertilizerIncompatibility(fertType, fertDate, blockFerts),
@@ -157,9 +194,15 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
     }
   };
 
+  const parsedSubKg = parseLocaleNumber(subSourceKg);
   const singleConvResult = useMemo(
-    () => convertSingleFertilizerByOption(subSourceId, subTargetId, Number(subSourceKg) || 0),
-    [subSourceId, subTargetId, subSourceKg]
+    () =>
+      convertSingleFertilizerByOption(
+        subSourceId,
+        subTargetId,
+        Number.isFinite(parsedSubKg) ? parsedSubKg : 0
+      ),
+    [subSourceId, subTargetId, parsedSubKg]
   );
 
   const isTbmBlock = plan.ageGroup.startsWith('TBM');
@@ -208,36 +251,52 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
 
   const handleCreateBlock = (e: React.FormEvent) => {
     e.preventDefault();
-    const areaNum = Number(newAreaHa);
-    const palmsNum = Number(newTotalPalms);
-    const yearNum = Math.round(Number(newPlantingYear));
+    const areaNumRaw = parseLocaleNumber(newAreaHa);
+    const areaNum = Number.isFinite(areaNumRaw) ? round2(areaNumRaw) : Number.NaN;
+    const palmsRaw = parseLocaleNumber(newTotalPalms);
+    const palmsNum = Math.round(palmsRaw);
+    const yearRaw = parseLocaleNumber(newPlantingYear);
+    const yearNum = Math.round(yearRaw);
 
-    if (!newFarmerName.trim() || !newVillageName.trim() || !newGroupCode.trim() || !newBlockName.trim()) {
+    const cleanFarmer = newFarmerName.trim();
+    const cleanVillage = newVillageName.trim();
+    const cleanGroup = newGroupCode.trim().toUpperCase();
+    const cleanBlock = newBlockName.trim();
+
+    if (!cleanFarmer || !cleanVillage || !cleanGroup || !cleanBlock) {
       setBlockError('Lengkapi nama petani, desa, kode kelompok, dan nama blok.');
       return;
     }
-    if (!Number.isFinite(areaNum) || areaNum <= 0 || areaNum > 10000) {
-      setBlockError('Luas lahan wajib antara 0,1 sampai 10.000 ha.');
+    if (cleanFarmer.length > 120 || cleanVillage.length > 120 || cleanBlock.length > 120) {
+      setBlockError('Nama petani, desa, dan nama blok masing-masing maksimal 120 karakter.');
       return;
     }
-    if (!Number.isFinite(palmsNum) || palmsNum <= 0 || palmsNum > 1000000) {
+    if (cleanGroup.length > 64) {
+      setBlockError('Kode kelompok tani maksimal 64 karakter.');
+      return;
+    }
+    if (!Number.isFinite(areaNum) || areaNum < 0.01 || areaNum > 10000) {
+      setBlockError('Luas lahan wajib antara 0,01 sampai 10.000 ha.');
+      return;
+    }
+    if (!Number.isFinite(palmsRaw) || palmsNum < 1 || palmsNum > 1000000) {
       setBlockError('Jumlah pokok hidup wajib antara 1 sampai 1.000.000 pokok.');
       return;
     }
-    if (!Number.isFinite(yearNum) || yearNum < 1970 || yearNum > 2100) {
+    if (!Number.isFinite(yearRaw) || yearNum < 1970 || yearNum > 2100) {
       setBlockError('Tahun tanam wajib berada di rentang 1970–2100.');
       return;
     }
 
     onAddBlock({
-      farmer_name: newFarmerName.trim(),
-      village_name: newVillageName.trim(),
-      farmer_group_code: newGroupCode.trim().toUpperCase(),
+      farmer_name: newFarmerName.trim().slice(0, 120),
+      village_name: newVillageName.trim().slice(0, 120),
+      farmer_group_code: newGroupCode.trim().toUpperCase().slice(0, 64),
       treatment_cohort: newCohort,
-      block_name: newBlockName.trim(),
+      block_name: newBlockName.trim().slice(0, 120),
       area_ha: areaNum,
       planting_year: yearNum,
-      total_palms: Math.round(palmsNum),
+      total_palms: palmsNum,
       soil_type: newSoilType,
       topography: newTopography,
       seed_status: newSeedStatus,
@@ -253,17 +312,23 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
 
   const handleSaveFertilization = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fertDate)) {
-      setFertError('Format tanggal pemupukan tidak valid.');
+    if (!isValidIsoDate(fertDate)) {
+      setFertError('Tanggal pemupukan tidak valid.');
       return;
     }
-    if (!Number.isFinite(fertSacksNum) || fertSacksNum <= 0 || fertSacksNum > 100000) {
-      setFertError('Jumlah sak pupuk wajib antara 1 sampai 100.000 sak.');
+    if (
+      !Number.isFinite(parsedSacks) ||
+      fertSacksNum < 0.1 ||
+      fertSacksNum > 100000 ||
+      fertTotalKg < 0.1
+    ) {
+      setFertError('Jumlah sak pupuk wajib antara 0,1 sampai 100.000 sak.');
       return;
     }
-    const laborNum = Number(fertLaborCost || 0);
+    const trimmedLabor = fertLaborCost.trim();
+    const laborNum = trimmedLabor === '' ? 0 : parseLocaleNumber(trimmedLabor);
     if (!Number.isFinite(laborNum) || laborNum < 0 || laborNum > 1000000000) {
-      setFertError('Upah tabur harus berupa angka non-negatif yang wajar.');
+      setFertError('Upah tabur harus berupa angka antara Rp 0 sampai Rp 1.000.000.000.');
       return;
     }
     if (incompatWarning.hasConflict && !riskConfirmed) {
@@ -281,7 +346,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
       sacks_used: fertSacksNum,
       fertilizer_cost_idr: fertEstCost,
       labor_cost_idr: Math.round(laborNum),
-      split_phase: fertSplitPhase,
+      split_phase: fertSplitPhase || plan.scheduleLabels[0] || '-',
       risk_override_confirmed: incompatWarning.hasConflict ? riskConfirmed : false,
     });
     setRiskConfirmed(false);
@@ -298,7 +363,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
     const parseLabField = (raw: string, min: number, max: number, label: string) => {
       const trimmed = raw.trim();
       if (!trimmed) return { valid: true as const, value: undefined };
-      const num = Number(trimmed);
+      const num = parseLocaleNumber(trimmed);
       if (!Number.isFinite(num) || num < min || num > max) {
         return {
           valid: false as const,
@@ -343,28 +408,30 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => {
               setBlockError('');
               setShowAddBlockModal(true);
             }}
-            className="min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-sm font-bold text-[#0F172A] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[48px] px-2.5 sm:px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[11px] min-[375px]:text-xs sm:text-sm font-bold text-[#0F172A] flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors"
           >
-            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Tambah Blok Baru</span>
+            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">Tambah Blok Baru</span>
           </button>
           <button
             type="button"
             onClick={() => {
+              setFertError('');
               setFertSavedNotice('');
+              setRiskConfirmed(false);
               setShowFertForm((v) => !v);
             }}
-            className="min-h-[48px] px-4 py-2 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[48px] px-2.5 sm:px-4 py-2 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-[11px] min-[375px]:text-xs sm:text-sm font-bold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors"
           >
-            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Catat Pemupukan</span>
+            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">Catat Pemupukan</span>
           </button>
         </div>
       </div>
@@ -470,7 +537,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
 
       {/* Mode Profesional: LSU #17 & SSU Lab Correction + K-Mg Antagonism */}
       {farmerMode === 'profesional' && (
-        <section className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-5 space-y-4">
+        <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4">
           <div className="flex items-center gap-2">
             <FlaskConical className="w-5 h-5 text-[#1B4332]" aria-hidden="true" />
             <h2 className="text-base font-bold text-[#0F172A]">
@@ -486,7 +553,9 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
               <input
                 id="lab-n"
                 type="number"
-                step="0.01"
+                min="0"
+                max="10"
+                step="any"
                 value={labN}
                 onChange={(e) => setLabN(e.target.value)}
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold tabular-nums"
@@ -499,7 +568,9 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
               <input
                 id="lab-p"
                 type="number"
-                step="0.01"
+                min="0"
+                max="5"
+                step="any"
                 value={labP}
                 onChange={(e) => setLabP(e.target.value)}
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold tabular-nums"
@@ -512,7 +583,9 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
               <input
                 id="lab-k"
                 type="number"
-                step="0.01"
+                min="0"
+                max="10"
+                step="any"
                 value={labK}
                 onChange={(e) => setLabK(e.target.value)}
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold tabular-nums"
@@ -525,7 +598,9 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
               <input
                 id="lab-mg"
                 type="number"
-                step="0.01"
+                min="0"
+                max="5"
+                step="any"
                 value={labMg}
                 onChange={(e) => setLabMg(e.target.value)}
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold tabular-nums"
@@ -538,7 +613,9 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
               <input
                 id="lab-ph"
                 type="number"
-                step="0.1"
+                min="0"
+                max="14"
+                step="any"
                 value={labPh}
                 onChange={(e) => setLabPh(e.target.value)}
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold tabular-nums"
@@ -585,7 +662,10 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
 
       {/* Fertilization Log Form (with 14-day Incompatibility Guard) */}
       {showFertForm && (
-        <section className="bg-white rounded-2xl border-[1.5px] border-[#1B4332] p-5 space-y-4">
+        <section
+          ref={fertFormRef}
+          className="scroll-mt-24 bg-white rounded-2xl border-[1.5px] border-[#1B4332] p-5 space-y-4"
+        >
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-[#0F172A]">Catat Realisasi Pemupukan Blok</h2>
             <button
@@ -645,8 +725,9 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                 <input
                   id="fert-sacks"
                   type="number"
-                  min={1}
-                  step={1}
+                  min={0.1}
+                  max={100000}
+                  step="any"
                   value={fertSacks}
                   onChange={(e) => setFertSacks(e.target.value)}
                   required
@@ -662,7 +743,8 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                   id="fert-labor"
                   type="number"
                   min={0}
-                  step={10000}
+                  max={1000000000}
+                  step={1}
                   value={fertLaborCost}
                   onChange={(e) => setFertLaborCost(e.target.value)}
                   className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold tabular-nums"
@@ -1018,7 +1100,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                   id="sub-kg"
                   type="number"
                   min={0}
-                  step={5}
+                  step="any"
                   value={subSourceKg}
                   onChange={(e) => setSubSourceKg(e.target.value)}
                   className="w-full min-h-[48px] px-3 rounded-xl border border-slate-300 text-sm font-bold tabular-nums"
@@ -1240,9 +1322,12 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-block-title"
-          className="fixed inset-0 z-50 bg-slate-900/60 flex items-end md:items-center justify-center p-0 md:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowAddBlockModal(false);
+          }}
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-end md:items-center justify-center p-0 md:p-4"
         >
-          <div className="bg-white w-full md:max-w-2xl rounded-t-2xl md:rounded-2xl border-[1.5px] border-[#CBD5E1] overflow-hidden max-h-[92vh] flex flex-col">
+          <div className="bg-white w-full md:max-w-2xl rounded-t-2xl md:rounded-2xl border border-slate-200 shadow-xl overflow-hidden max-h-[92vh] flex flex-col">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <h2 id="add-block-title" className="text-lg font-bold text-[#0F172A]">
                 Daftarkan Blok Kebun &amp; Identitas Pengabdian Baru
@@ -1266,6 +1351,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                   <input
                     id="nb-farmer"
                     type="text"
+                    maxLength={120}
                     placeholder="Mis. Agus Santoso"
                     value={newFarmerName}
                     onChange={(e) => setNewFarmerName(e.target.value)}
@@ -1280,6 +1366,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                   <input
                     id="nb-village"
                     type="text"
+                    maxLength={120}
                     value={newVillageName}
                     onChange={(e) => setNewVillageName(e.target.value)}
                     required
@@ -1293,6 +1380,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                   <input
                     id="nb-group"
                     type="text"
+                    maxLength={64}
                     placeholder="KT-MAKMUR-01"
                     value={newGroupCode}
                     onChange={(e) => setNewGroupCode(e.target.value)}
@@ -1310,9 +1398,9 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                     onChange={(e) => setNewCohort(e.target.value as TreatmentCohort)}
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
                   >
-                    <option value="PERLAKUAN_PMH_UTAMA">PERLAKUAN_PMH_UTAMA</option>
-                    <option value="DEMPLOT_PENDAMPINGAN">DEMPLOT_PENDAMPINGAN</option>
-                    <option value="BLOK_KONTROL_SWADAYA">BLOK_KONTROL_SWADAYA</option>
+                    <option value="PERLAKUAN_PMH_UTAMA">Perlakuan PMH Utama</option>
+                    <option value="DEMPLOT_PENDAMPINGAN">Demplot Pendampingan</option>
+                    <option value="BLOK_KONTROL_SWADAYA">Blok Kontrol Swadaya</option>
                   </select>
                 </div>
               </div>
@@ -1325,6 +1413,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                   <input
                     id="nb-block"
                     type="text"
+                    maxLength={120}
                     placeholder="Blok E - Sungai Jernih"
                     value={newBlockName}
                     onChange={(e) => setNewBlockName(e.target.value)}
@@ -1339,8 +1428,9 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                   <input
                     id="nb-area"
                     type="number"
-                    step="0.1"
-                    min="0.1"
+                    step="any"
+                    min="0.01"
+                    max="10000"
                     value={newAreaHa}
                     onChange={(e) => setNewAreaHa(e.target.value)}
                     required
@@ -1355,6 +1445,8 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                     id="nb-palms"
                     type="number"
                     min="1"
+                    max="1000000"
+                    step={1}
                     value={newTotalPalms}
                     onChange={(e) => setNewTotalPalms(e.target.value)}
                     required
@@ -1373,6 +1465,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                     type="number"
                     min={1970}
                     max={2100}
+                    step={1}
                     value={newPlantingYear}
                     onChange={(e) => setNewPlantingYear(e.target.value)}
                     required

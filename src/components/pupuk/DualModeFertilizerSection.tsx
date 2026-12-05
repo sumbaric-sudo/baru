@@ -37,13 +37,14 @@ import {
   type FertilizerAdvisoryMode,
   type NutrientBalanceVerification,
 } from '../../utils/dualModeFertilizerEngine';
+import { parseLocaleNumber } from '../../utils/formHelpers';
 
 interface DualModeFertilizerSectionProps {
   block: BlockProfile;
   farmerMode: FarmerViewMode;
 }
 
-function deriveDefaultsFromBlock(block: BlockProfile, currentYear = 2026) {
+function deriveDefaultsFromBlock(block: BlockProfile, currentYear = new Date().getFullYear()) {
   const age = Math.max(0, currentYear - block.planting_year);
   const simpleStage: SimpleStageCode =
     age === 0
@@ -126,7 +127,9 @@ function deriveDefaultsFromBlock(block: BlockProfile, currentYear = 2026) {
     lsuNStatus,
     lsuKStatus,
     evidenceIds,
-    lsuProActive: Boolean(block.lab_correction?.lsuNPercent || block.lab_correction?.lsuKPercent),
+    lsuProActive:
+      block.lab_correction?.lsuNPercent !== undefined ||
+      block.lab_correction?.lsuKPercent !== undefined,
   };
 }
 
@@ -216,10 +219,12 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
     setExpertSlopeKind(d.slopeKind);
     setExpertSlopePct(d.slopeKind === 'teras_gt15' ? '18' : d.slopeKind === 'bukit_8_15' ? '12' : '4');
     setExpertSeedStatus(block.seed_status);
+    setExpertVariety('PPKS Yangambi');
     setExpertTargetTbs('');
     setExpertLsuPro(d.lsuProActive);
     setExpertLsuN(d.lsuNStatus);
     setExpertLsuK(d.lsuKStatus);
+    setExpertPhosphateSource('RP');
     setExpertAreaHa(String(block.area_ha));
     setExpertSph(String(d.sph));
     setEvidenceChecklist(d.evidenceIds);
@@ -228,12 +233,30 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
   useEffect(() => {
     syncFromActiveBlock();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [block.id]);
+  }, [
+    block.id,
+    block.area_ha,
+    block.total_palms,
+    block.planting_year,
+    block.soil_type,
+    block.topography,
+    block.seed_status,
+    block.center_lat,
+    block.center_lng,
+    block.lab_correction?.lsuNPercent,
+    block.lab_correction?.lsuPPercent,
+    block.lab_correction?.lsuKPercent,
+    block.lab_correction?.lsuMgPercent,
+    block.lab_correction?.ssuPh,
+  ]);
 
   const handleSelectPilotBlock = (code: string) => {
     setPilotCode(code);
     const pilot = PILOT_BLOCK_BENCHMARKS.find((b) => b.code === code);
-    if (!pilot) return;
+    if (!pilot) {
+      syncFromActiveBlock();
+      return;
+    }
     setExpertVariety(pilot.variety);
     setExpertSlopeKind(pilot.slopeKind);
     setExpertSlopePct(
@@ -270,6 +293,8 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
     [advisoryMode, expertSlopeKind, expertTargetTbs, expertJangkos, expertLsuPro, pilotCode]
   );
 
+  const parsedSimpleArea = parseLocaleNumber(simpleAreaHa);
+  const parsedSimpleSph = parseLocaleNumber(simpleSph);
   const simplePlan = useMemo(
     () =>
       calculateSimplePpksPlan({
@@ -278,22 +303,29 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
         topography: simpleTopo,
         scheme: simpleScheme,
         compoundFormula: simpleCompoundFormula,
-        areaHa: Number(simpleAreaHa) || 1,
-        sph: Number(simpleSph) || 136,
+        areaHa: Number.isFinite(parsedSimpleArea) && parsedSimpleArea > 0 ? parsedSimpleArea : 1,
+        sph: Number.isFinite(parsedSimpleSph) && parsedSimpleSph > 0 ? Math.round(parsedSimpleSph) : 136,
       }),
-    [simpleStage, simpleSoil, simpleTopo, simpleScheme, simpleCompoundFormula, simpleAreaHa, simpleSph]
+    [simpleStage, simpleSoil, simpleTopo, simpleScheme, simpleCompoundFormula, parsedSimpleArea, parsedSimpleSph]
   );
 
+  const parsedExpertSlope = parseLocaleNumber(expertSlopePct);
+  const parsedExpertTarget = parseLocaleNumber(expertTargetTbs);
+  const parsedExpertArea = parseLocaleNumber(expertAreaHa);
+  const parsedExpertSph = parseLocaleNumber(expertSph);
   const expertPlan = useMemo(
     () =>
       calculateExpertPrecisionPlan({
         phase: expertPhase,
         landClass: expertLandClass,
         slopeKind: expertSlopeKind,
-        slopePct: Number(expertSlopePct) || 4,
+        slopePct: Number.isFinite(parsedExpertSlope) ? parsedExpertSlope : 4,
         seedStatus: expertSeedStatus,
         variety: expertVariety,
-        targetTbsOverrideTonHaYr: expertTargetTbs ? Number(expertTargetTbs) : undefined,
+        targetTbsOverrideTonHaYr:
+          expertTargetTbs.trim() !== '' && Number.isFinite(parsedExpertTarget)
+            ? parsedExpertTarget
+            : undefined,
         jangkosActive: expertJangkos,
         lsuProActive: expertLsuPro,
         lsuNStatus: expertLsuN,
@@ -301,8 +333,8 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
         phosphateSource: expertPhosphateSource,
         scheme: expertScheme,
         compoundFormula: expertCompoundFormula,
-        areaHa: Number(expertAreaHa) || 1,
-        sph: Number(expertSph) || 136,
+        areaHa: Number.isFinite(parsedExpertArea) && parsedExpertArea > 0 ? parsedExpertArea : 1,
+        sph: Number.isFinite(parsedExpertSph) && parsedExpertSph > 0 ? Math.round(parsedExpertSph) : 136,
         evidenceChecklistIds: evidenceChecklist,
         pilotBlockCode: pilotCode || null,
       }),
@@ -310,10 +342,11 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
       expertPhase,
       expertLandClass,
       expertSlopeKind,
-      expertSlopePct,
+      parsedExpertSlope,
       expertSeedStatus,
       expertVariety,
       expertTargetTbs,
+      parsedExpertTarget,
       expertJangkos,
       expertLsuPro,
       expertLsuN,
@@ -321,8 +354,8 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
       expertPhosphateSource,
       expertScheme,
       expertCompoundFormula,
-      expertAreaHa,
-      expertSph,
+      parsedExpertArea,
+      parsedExpertSph,
       evidenceChecklist,
       pilotCode,
     ]
@@ -488,8 +521,8 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
               <input
                 id="simple-area"
                 type="number"
-                step="0.1"
-                min="0.1"
+                step="any"
+                min="0.01"
                 value={simpleAreaHa}
                 onChange={(e) => setSimpleAreaHa(e.target.value)}
                 className="w-full min-h-[48px] px-3 rounded-xl border border-slate-300 text-sm font-bold tabular-nums"
@@ -889,7 +922,7 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                   type="number"
                   min={0}
                   max={60}
-                  step={1}
+                  step="any"
                   value={expertSlopePct}
                   onChange={(e) => setExpertSlopePct(e.target.value)}
                   className="w-full min-h-[48px] px-2.5 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-bold tabular-nums"
@@ -992,8 +1025,8 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                 <input
                   id="exp-area"
                   type="number"
-                  step="0.1"
-                  min="0.1"
+                  step="any"
+                  min="0.01"
                   value={expertAreaHa}
                   onChange={(e) => setExpertAreaHa(e.target.value)}
                   className="w-full min-h-[48px] px-2.5 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-bold tabular-nums"
@@ -1022,7 +1055,7 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
               <input
                 id="exp-target-tbs"
                 type="number"
-                step="0.5"
+                step="any"
                 min="0"
                 placeholder="Default kelas lahan"
                 value={expertTargetTbs}

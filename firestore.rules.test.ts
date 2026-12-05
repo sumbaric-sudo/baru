@@ -51,5 +51,9 @@ assert.ok(rulesText.includes('isValidCashbookEntry('), 'Must define isValidCashb
 assert.ok(rulesText.includes('isValidDiagnostic('), 'Must define isValidDiagnostic');
 assert.ok(rulesText.includes('request.time'), 'Must enforce request.time on timestamps');
 assert.ok(Object.keys(blueprint.entities).length >= 7, 'Blueprint entities present');
+assert.ok(
+  rulesText.includes("'date', 'type', 'category', 'description', 'amount_idr'"),
+  'Cashbook update must explicitly restrict affected keys to editable cashbook fields'
+);
 
 console.log('firestore.rules.test.ts: All static security invariants verified.');

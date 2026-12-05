@@ -212,8 +212,9 @@ export interface DiagnosticReport {
 export interface OutboxItem {
   id: string;
   entity_type: 'block' | 'fertilization' | 'harvest' | 'cashbook' | 'diagnostic';
-  action: 'create' | 'update';
+  action: 'create' | 'update' | 'delete';
   payload_id: string;
+  block_id?: string;
   summary: string;
   created_at: string;
   status: 'pending' | 'synced';

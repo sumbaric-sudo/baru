@@ -122,7 +122,7 @@ export const PanenIndicatorCharts: React.FC<PanenIndicatorChartsProps> = ({ mont
   return (
     <section
       aria-label="Grafik Rekap Otomatis per Indikator"
-      className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-5 space-y-4"
+      className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4"
     >
       {/* Header + Master Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -369,8 +369,9 @@ const StandardBarChartCard: React.FC<StandardBarChartCardProps> = ({
   onFocusMonth,
   ariaLabel,
 }) => {
+  const svgWidth = Math.max(420, 68 + data.length * 52);
   const plotLeft = 52;
-  const plotRight = 408;
+  const plotRight = svgWidth - 12;
   const plotTop = 24;
   const plotBottom = 165;
   const plotHeight = plotBottom - plotTop;
@@ -383,7 +384,7 @@ const StandardBarChartCard: React.FC<StandardBarChartCardProps> = ({
         <p className="text-xs text-slate-600">{subtitle}</p>
       </div>
       <div className="overflow-x-auto">
-        <svg viewBox="0 0 420 198" className="w-full min-w-[360px] h-48 select-none" role="img" aria-label={ariaLabel}>
+        <svg viewBox={`0 0 ${svgWidth} 198`} width={svgWidth} className="min-w-full h-48 select-none" role="img" aria-label={ariaLabel}>
           {[0, 0.5, 1].map((t) => {
             const y = plotBottom - t * plotHeight;
             const tickVal = Math.round(scaleMax * t);
@@ -477,8 +478,9 @@ const DivergingProfitChartCard: React.FC<DivergingProfitChartCardProps> = ({
   focusedMonthKey,
   onFocusMonth,
 }) => {
+  const svgWidth = Math.max(420, 68 + data.length * 52);
   const plotLeft = 52;
-  const plotRight = 408;
+  const plotRight = svgWidth - 12;
   const plotTop = 24;
   const plotBottom = 162;
   const hasNegative = data.some((d) => d.profitIdr < 0);
@@ -498,8 +500,9 @@ const DivergingProfitChartCard: React.FC<DivergingProfitChartCardProps> = ({
       </div>
       <div className="overflow-x-auto">
         <svg
-          viewBox="0 0 420 198"
-          className="w-full min-w-[360px] h-48 select-none"
+          viewBox={`0 0 ${svgWidth} 198`}
+          width={svgWidth}
+          className="min-w-full h-48 select-none"
           role="img"
           aria-label="Grafik Keuntungan Bersih Bulanan"
         >
@@ -555,22 +558,24 @@ const DivergingProfitChartCard: React.FC<DivergingProfitChartCardProps> = ({
                     opacity={0.45}
                   />
                 )}
-                <rect
-                  x={cx - barW / 2}
-                  y={barY}
-                  width={barW}
-                  height={barH}
-                  rx={4}
-                  fill={
-                    isPositive
-                      ? isSelected
-                        ? '#1B4332'
-                        : '#2D6A4F'
-                      : isSelected
-                      ? '#7F1D1D'
-                      : '#9B2226'
-                  }
-                />
+                {val !== 0 && (
+                  <rect
+                    x={cx - barW / 2}
+                    y={barY}
+                    width={barW}
+                    height={barH}
+                    rx={4}
+                    fill={
+                      isPositive
+                        ? isSelected
+                          ? '#1B4332'
+                          : '#2D6A4F'
+                        : isSelected
+                        ? '#7F1D1D'
+                        : '#9B2226'
+                    }
+                  />
+                )}
                 {val !== 0 && (
                   <text
                     x={cx}
@@ -615,8 +620,9 @@ const HppLineChartCard: React.FC<HppLineChartCardProps> = ({
   focusedMonthKey,
   onFocusMonth,
 }) => {
+  const svgWidth = Math.max(420, 68 + data.length * 52);
   const plotLeft = 52;
-  const plotRight = 408;
+  const plotRight = svgWidth - 12;
   const plotTop = 24;
   const plotBottom = 165;
   const plotHeight = plotBottom - plotTop;
@@ -636,8 +642,9 @@ const HppLineChartCard: React.FC<HppLineChartCardProps> = ({
       </div>
       <div className="overflow-x-auto">
         <svg
-          viewBox="0 0 420 198"
-          className="w-full min-w-[360px] h-48 select-none"
+          viewBox={`0 0 ${svgWidth} 198`}
+          width={svgWidth}
+          className="min-w-full h-48 select-none"
           role="img"
           aria-label="Grafik Tren HPP per kg TBS"
         >

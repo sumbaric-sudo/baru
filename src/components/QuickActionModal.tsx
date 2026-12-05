@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { X, Scale, Sprout, Camera, Check } from 'lucide-react';
 import type { BlockProfile, HarvestLog } from '../types/agronomy';
 import { calculateHarvestPreview, formatIdr } from '../utils/farmMetrics';
+import { getLocalIsoDate, isValidIsoDate, parseLocaleNumber, round2 } from '../utils/formHelpers';
 
 export type QuickModalMode = 'menu' | 'harvest';
 
@@ -30,35 +31,55 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
 }) => {
   const [mode, setMode] = useState<QuickModalMode>(initialMode);
   const [blockId, setBlockId] = useState<string>(selectedBlockId);
-  const [date, setDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState<string>(() => getLocalIsoDate());
   const [bunchesCount, setBunchesCount] = useState<string>('120');
   const [totalWeightKg, setTotalWeightKg] = useState<string>('2400');
   const [pricePerKgIdr, setPricePerKgIdr] = useState<string>('2850');
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const wasOpenRef = React.useRef(false);
 
   React.useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
       setMode(initialMode);
-      setBlockId(selectedBlockId);
+      const validId = blocks.some((b) => b.id === selectedBlockId)
+        ? selectedBlockId
+        : (blocks[0]?.id ?? '');
+      setBlockId(validId);
+      setDate(getLocalIsoDate());
       setErrorMsg('');
     }
-  }, [isOpen, initialMode, selectedBlockId]);
+    wasOpenRef.current = isOpen;
+  }, [isOpen, initialMode, selectedBlockId, blocks]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const effectiveBlockId = blocks.some((b) => b.id === blockId)
+    ? blockId
+    : (blocks[0]?.id ?? '');
 
   const blockHistory = useMemo(
-    () => harvests.filter((h) => h.block_id === blockId),
-    [harvests, blockId]
+    () => harvests.filter((h) => h.block_id === effectiveBlockId),
+    [harvests, effectiveBlockId]
   );
 
-  const bunchesNum = Number(bunchesCount);
-  const weightNum = Number(totalWeightKg);
-  const priceNum = Number(pricePerKgIdr);
+  const bunchesNum = parseLocaleNumber(bunchesCount);
+  const weightNumRaw = parseLocaleNumber(totalWeightKg);
+  const weightNum = Number.isFinite(weightNumRaw) ? round2(weightNumRaw) : Number.NaN;
+  const priceNum = parseLocaleNumber(pricePerKgIdr);
 
   const preview = useMemo(
     () =>
       calculateHarvestPreview(
-        Number.isFinite(bunchesNum) ? bunchesNum : 0,
+        Number.isFinite(bunchesNum) ? Math.round(bunchesNum) : 0,
         Number.isFinite(weightNum) ? weightNum : 0,
-        Number.isFinite(priceNum) ? priceNum : 0,
+        Number.isFinite(priceNum) ? Math.round(priceNum) : 0,
         date,
         blockHistory
       ),
@@ -69,12 +90,12 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
 
   const handleSubmitHarvest = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!blockId) {
+    if (!effectiveBlockId) {
       setErrorMsg('Pilih blok kebun terlebih dahulu.');
       return;
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      setErrorMsg('Format tanggal panen tidak valid.');
+    if (!isValidIsoDate(date)) {
+      setErrorMsg('Tanggal panen tidak valid.');
       return;
     }
     const roundedBunches = Math.round(bunchesNum);
@@ -92,7 +113,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
       return;
     }
     onSaveHarvest({
-      block_id: blockId,
+      block_id: effectiveBlockId,
       date,
       bunches_count: roundedBunches,
       total_weight_kg: weightNum,
@@ -101,6 +122,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
       rotation_days: preview.rotationDays,
       gross_revenue_idr: preview.grossRevenueIdr,
     });
+    setErrorMsg('');
     onClose();
   };
 
@@ -109,9 +131,12 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-end md:items-center justify-center p-0 md:p-4"
     >
-      <div className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+      <div className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl border border-slate-200 shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
         <div className="md:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2.5" aria-hidden="true" />
         <div className="px-5 py-3.5 md:py-4 border-b border-slate-200 flex items-center justify-between">
           <h2 id="quick-modal-title" className="text-lg font-bold text-[#0F172A]">
@@ -132,7 +157,10 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
             <div className="space-y-3">
               <button
                 type="button"
-                onClick={() => setMode('harvest')}
+                onClick={() => {
+                  setErrorMsg('');
+                  setMode('harvest');
+                }}
                 className="w-full min-h-[56px] p-4 rounded-xl border-[1.5px] border-[#1B4332] bg-[#1B4332] text-white flex items-center gap-3 text-left"
               >
                 <Scale className="w-6 h-6 shrink-0" aria-hidden="true" />
@@ -186,7 +214,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
                 </label>
                 <select
                   id="harvest-block"
-                  value={blockId}
+                  value={effectiveBlockId}
                   onChange={(e) => setBlockId(e.target.value)}
                   className="w-full min-h-[48px] px-3 py-2 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-medium"
                 >
@@ -220,6 +248,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
                     id="harvest-bunches"
                     type="number"
                     min={1}
+                    max={1000000}
                     step={1}
                     value={bunchesCount}
                     onChange={(e) => setBunchesCount(e.target.value)}
@@ -237,8 +266,9 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
                   <input
                     id="harvest-weight"
                     type="number"
-                    min={1}
-                    step="0.5"
+                    min={0.5}
+                    max={10000000}
+                    step="any"
                     value={totalWeightKg}
                     onChange={(e) => setTotalWeightKg(e.target.value)}
                     required
@@ -253,7 +283,8 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
                     id="harvest-price"
                     type="number"
                     min={1}
-                    step={10}
+                    max={1000000}
+                    step="any"
                     value={pricePerKgIdr}
                     onChange={(e) => setPricePerKgIdr(e.target.value)}
                     required

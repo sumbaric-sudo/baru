@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeftRight,
   CheckCircle2,
   CloudRain,
   Compass,
   Loader2,
+  LogOut,
   MapPin,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sprout,
@@ -24,6 +27,8 @@ import type {
   WeatherWindowStatus,
 } from '../types/agronomy';
 import { GardenLocationPicker } from './GardenLocationPicker';
+import { PWAInstallButton } from './PWAInstallButton';
+import { parseLocaleNumber, round2 } from '../utils/formHelpers';
 
 interface ProfileSettingsModalProps {
   isOpen: boolean;
@@ -35,6 +40,11 @@ interface ProfileSettingsModalProps {
   role: UserRole;
   weather: WeatherState;
   userCoords: UserCoordinates | null;
+  pendingOutboxCount: number;
+  isOffline: boolean;
+  lastSyncedAt: string;
+  cloudSyncing: boolean;
+  accountActionBusy?: boolean;
   onSaveBlockProfile: (blockId: string, updates: BlockProfileUpdates) => void;
   onUpdateWeather: (
     status: WeatherWindowStatus,
@@ -43,6 +53,9 @@ interface ProfileSettingsModalProps {
     coords?: UserCoordinates | null
   ) => void;
   onResetLocationOnboarding: () => void;
+  onSyncNow: () => void;
+  onSwitchAccount: () => void;
+  onSignOutAccount: () => void;
 }
 
 type ModalTab = 'garden' | 'account_weather';
@@ -63,9 +76,17 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   role,
   weather,
   userCoords,
+  pendingOutboxCount,
+  isOffline,
+  lastSyncedAt,
+  cloudSyncing,
+  accountActionBusy = false,
   onSaveBlockProfile,
   onUpdateWeather,
   onResetLocationOnboarding,
+  onSyncNow,
+  onSwitchAccount,
+  onSignOutAccount,
 }) => {
   const [tab, setTab] = useState<ModalTab>('garden');
   const [editBlockId, setEditBlockId] = useState<string>(activeBlockId || blocks[0]?.id || '');
@@ -91,20 +112,27 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   const [locError, setLocError] = useState('');
 
   const selectedBlock = blocks.find((b) => b.id === editBlockId) ?? blocks[0];
+  const wasOpenRef = React.useRef(false);
+  const populatedBlockIdRef = React.useRef<string>('');
 
-  // Sync active block when modal opens
+  // Sync active block ONLY when modal opens (closed -> open transition)
   useEffect(() => {
-    if (!isOpen) return;
-    setTab('garden');
-    setEditBlockId(activeBlockId || blocks[0]?.id || '');
-    setFormError('');
-    setLocError('');
-    setLocNotice('');
+    if (isOpen && !wasOpenRef.current) {
+      setTab('garden');
+      setEditBlockId(activeBlockId || blocks[0]?.id || '');
+      setFormError('');
+      setLocError('');
+      setLocNotice('');
+      populatedBlockIdRef.current = '';
+    }
+    wasOpenRef.current = isOpen;
   }, [isOpen, activeBlockId, blocks]);
 
-  // Populate form fields whenever selected block changes while open
+  // Populate form fields on open or when switching selected block inside the modal
   useEffect(() => {
     if (!isOpen || !selectedBlock) return;
+    if (populatedBlockIdRef.current === selectedBlock.id) return;
+    populatedBlockIdRef.current = selectedBlock.id;
     setFarmerName(selectedBlock.farmer_name);
     setBlockName(selectedBlock.block_name);
     setVillageName(selectedBlock.village_name);
@@ -124,6 +152,15 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
     setFormError('');
   }, [isOpen, selectedBlock]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleSaveGarden = (e: React.FormEvent) => {
@@ -135,9 +172,12 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
     const cleanBlock = blockName.trim();
     const cleanVillage = villageName.trim();
     const cleanGroup = groupCode.trim().toUpperCase();
-    const areaNum = Number(areaHa);
-    const palmsNum = Math.round(Number(totalPalms));
-    const yearNum = Math.round(Number(plantingYear));
+    const areaNumRaw = parseLocaleNumber(areaHa);
+    const areaNum = Number.isFinite(areaNumRaw) ? round2(areaNumRaw) : Number.NaN;
+    const palmsRaw = parseLocaleNumber(totalPalms);
+    const palmsNum = Math.round(palmsRaw);
+    const yearRaw = parseLocaleNumber(plantingYear);
+    const yearNum = Math.round(yearRaw);
 
     if (!cleanFarmer || cleanFarmer.length > 120) {
       setFormError('Nama petani / pemilik kebun wajib diisi (maksimal 120 karakter).');
@@ -155,15 +195,15 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
       setFormError('Kelompok tani / KUD wajib diisi (maksimal 64 karakter).');
       return;
     }
-    if (!Number.isFinite(areaNum) || areaNum <= 0 || areaNum > 10000) {
-      setFormError('Luas lahan wajib berada di antara 0,1 sampai 10.000 hektar.');
+    if (!Number.isFinite(areaNum) || areaNum < 0.01 || areaNum > 10000) {
+      setFormError('Luas lahan wajib berada di antara 0,01 sampai 10.000 hektar.');
       return;
     }
-    if (!Number.isFinite(palmsNum) || palmsNum < 1 || palmsNum > 1000000) {
+    if (!Number.isFinite(palmsRaw) || palmsNum < 1 || palmsNum > 1000000) {
       setFormError('Jumlah pokok sawit wajib berada di antara 1 sampai 1.000.000 pohon.');
       return;
     }
-    if (!Number.isFinite(yearNum) || yearNum < 1970 || yearNum > 2100) {
+    if (!Number.isFinite(yearRaw) || yearNum < 1970 || yearNum > 2100) {
       setFormError('Tahun tanam wajib berada di rentang 1970–2100.');
       return;
     }
@@ -249,12 +289,15 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-6"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-modal-title"
     >
-      <div className="bg-white w-full max-w-2xl max-h-[92vh] rounded-2xl border-[1.5px] border-[#CBD5E1] shadow-xl flex flex-col overflow-hidden">
+      <div className="bg-white w-full max-w-2xl max-h-[92vh] rounded-2xl border border-slate-200 shadow-xl flex flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
           <div>
@@ -343,6 +386,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     <input
                       id="prof-farmer"
                       type="text"
+                      maxLength={120}
                       required
                       value={farmerName}
                       onChange={(e) => setFarmerName(e.target.value)}
@@ -357,6 +401,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     <input
                       id="prof-block"
                       type="text"
+                      maxLength={120}
                       required
                       value={blockName}
                       onChange={(e) => setBlockName(e.target.value)}
@@ -371,6 +416,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     <input
                       id="prof-village"
                       type="text"
+                      maxLength={120}
                       required
                       value={villageName}
                       onChange={(e) => setVillageName(e.target.value)}
@@ -385,6 +431,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     <input
                       id="prof-group"
                       type="text"
+                      maxLength={64}
                       required
                       value={groupCode}
                       onChange={(e) => setGroupCode(e.target.value)}
@@ -399,8 +446,9 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     <input
                       id="prof-area"
                       type="number"
-                      min="0.1"
-                      step="0.1"
+                      min="0.01"
+                      max="10000"
+                      step="any"
                       required
                       value={areaHa}
                       onChange={(e) => setAreaHa(e.target.value)}
@@ -416,6 +464,8 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                       id="prof-palms"
                       type="number"
                       min="1"
+                      max="1000000"
+                      step={1}
                       required
                       value={totalPalms}
                       onChange={(e) => setTotalPalms(e.target.value)}
@@ -432,6 +482,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                       type="number"
                       min="1970"
                       max="2100"
+                      step={1}
                       required
                       value={plantingYear}
                       onChange={(e) => setPlantingYear(e.target.value)}
@@ -592,7 +643,83 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                   </button>
                   .
                 </p>
+
+                <div className="pt-3 border-t border-slate-200 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-[#0F172A]">
+                        {isOffline
+                          ? `Mode Offline Aktif · ${pendingOutboxCount} perubahan menunggu sinkron`
+                          : pendingOutboxCount > 0
+                          ? `Ada ${pendingOutboxCount} perubahan lokal belum tersinkron`
+                          : 'Semua data kebun tersinkron ke cloud'}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Sinkron terakhir:{' '}
+                        {(() => {
+                          const d = new Date(lastSyncedAt);
+                          return Number.isNaN(d.getTime())
+                            ? 'Baru saja'
+                            : d.toLocaleString('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              });
+                        })()}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onSyncNow}
+                      disabled={cloudSyncing || accountActionBusy}
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#2D6A4F]/40 bg-white hover:bg-emerald-50 disabled:opacity-60 text-xs font-bold text-[#1B4332] flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${cloudSyncing ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {isOffline || pendingOutboxCount > 0
+                          ? 'Sinkronkan Data Sekarang'
+                          : 'Segarkan Data Cloud'}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={onSwitchAccount}
+                      disabled={cloudSyncing || accountActionBusy}
+                      className="min-h-[46px] px-4 py-2.5 rounded-xl border-[1.5px] border-[#2D6A4F] bg-emerald-50/70 hover:bg-emerald-100/80 disabled:opacity-60 text-xs sm:text-sm font-bold text-[#1B4332] flex items-center justify-center gap-2 transition-colors"
+                    >
+                      {accountActionBusy ? (
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                      ) : (
+                        <ArrowLeftRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>Ganti Akun Google</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onSignOutAccount}
+                      disabled={cloudSyncing || accountActionBusy}
+                      className="min-h-[46px] px-4 py-2.5 rounded-xl border-[1.5px] border-[#9B2226]/50 bg-[#FDECEC]/80 hover:bg-[#FDECEC] disabled:opacity-60 text-xs sm:text-sm font-bold text-[#9B2226] flex items-center justify-center gap-2 transition-colors"
+                    >
+                      {accountActionBusy ? (
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                      ) : (
+                        <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>Keluar Akun</span>
+                    </button>
+                  </div>
+                </div>
               </div>
+
+              <PWAInstallButton variant="panel" />
 
               {/* Weather & Location Settings */}
               <div className="p-4 rounded-xl border-[1.5px] border-slate-200 space-y-4">

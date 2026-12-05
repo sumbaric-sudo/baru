@@ -311,6 +311,8 @@ test('Dokter Sawit v1.9 evidence score & 3-tier safety gate boundaries', () => {
   });
   assert.equal(score100.totalScore, 100);
   assert.equal(addMonthsToIsoDate('2026-03-15', 3), '2026-06-15');
+  assert.equal(addMonthsToIsoDate('2026-11-30', 3), '2027-02-28');
+  assert.equal(addMonthsToIsoDate('2024-01-31', 1), '2024-02-29');
 });
 
 test('Harvest preview, HPP calculation, researcher filter, and CSV export', () => {
@@ -464,7 +466,8 @@ test('v1.9 OPT screening covers all 13 OPTs and enforces requiredAny + threshold
   assert.equal(ganoHigh.status, 'Terbukti kuat');
   assert.equal(ganoHigh.chemicalUnlocked, true);
 
-  // Check all 13 OPTs with all checks selected reach 'high' and map 1-to-1 to their PHT card
+  // Check all 13 OPTs with all checks selected reach 'high' and map 1-to-1 to their PHT card,
+  // and each PHT card provides ordered Konservatif -> Moderat -> Tinggi brands & doses
   for (const id of optIds) {
     const allIdx = OPT_DIAGNOSIS_DATA[id].checks.map((_, i) => i);
     const res = evaluateOptScreening(id, allIdx, 'expert');
@@ -472,6 +475,26 @@ test('v1.9 OPT screening covers all 13 OPTs and enforces requiredAny + threshold
     assert.equal(res.chemicalUnlocked, true);
     const card = getOptTreatmentCard(id);
     assert.equal(card.optId, id, `Expected PHT treatment card optId to match ${id}`);
+
+    assert.equal(card.contactBrands.length, 3, `Expected 3 contact brand tiers for ${id}`);
+    assert.equal(card.systemicBrands.length, 3, `Expected 3 systemic brand tiers for ${id}`);
+    assert.deepEqual(
+      card.contactBrands.map((b) => b.tier),
+      ['konservatif', 'moderat', 'tinggi'],
+      `Expected contactBrands tier order for ${id}`
+    );
+    assert.deepEqual(
+      card.systemicBrands.map((b) => b.tier),
+      ['konservatif', 'moderat', 'tinggi'],
+      `Expected systemicBrands tier order for ${id}`
+    );
+    for (const item of [...card.contactBrands, ...card.systemicBrands]) {
+      assert.ok(item.brandName.trim().length > 0, `Missing brandName on ${id}`);
+      assert.ok(item.activeIngredient.trim().length > 0, `Missing activeIngredient on ${id}`);
+      assert.ok(item.moaCode.trim().length > 0, `Missing moaCode on ${id}`);
+      assert.ok(item.dose.trim().length > 0, `Missing dose on ${id}`);
+      assert.ok(item.applicationMethod.trim().length > 0, `Missing applicationMethod on ${id}`);
+    }
   }
 
   // Report mapping & display resolution
@@ -595,5 +618,100 @@ test('farmMetrics safely ignores malformed dates and negative numeric inputs', (
 
   assert.equal(Number.isFinite(metrics.annualizedProductivityTonHaYr), true);
   assert.equal(metrics.annualizedProductivityTonHaYr, 0);
+
+  const metricsWithBadSacks = calculateBlockMetrics(
+    block,
+    [],
+    [
+      {
+        id: 'f-neg',
+        block_id: 'b-safe',
+        date: '2026-03-01',
+        fertilizer_type: 'UREA',
+        total_kg: 100,
+        sacks_used: -5,
+        fertilizer_cost_idr: 100000,
+        labor_cost_idr: 0,
+        split_phase: 'S1',
+        risk_override_confirmed: false,
+      },
+      {
+        id: 'f-nan',
+        block_id: 'b-safe',
+        date: '2026-03-02',
+        fertilizer_type: 'UREA',
+        total_kg: 100,
+        sacks_used: Number.NaN,
+        fertilizer_cost_idr: 100000,
+        labor_cost_idr: 0,
+        split_phase: 'S1',
+        risk_override_confirmed: false,
+      },
+      {
+        id: 'f-ok',
+        block_id: 'b-safe',
+        date: '2026-03-03',
+        fertilizer_type: 'UREA',
+        total_kg: 100,
+        sacks_used: 3,
+        fertilizer_cost_idr: 100000,
+        labor_cost_idr: 0,
+        split_phase: 'S1',
+        risk_override_confirmed: false,
+      },
+    ],
+    [],
+    []
+  );
+  assert.equal(metricsWithBadSacks.realizedSacksYear, 3);
+
+  const aggSortedCrit = aggregateResearchMetrics(
+    [block],
+    [],
+    [],
+    [],
+    [
+      {
+        id: 'd-old',
+        block_id: 'b-safe',
+        date: '2026-01-10',
+        zone: 'trunk_base_roots',
+        symptom: 'ganoderma_bsr',
+        spread_pattern: 'clustered',
+        has_gps_photo: true,
+        has_fertilizer_history_12m: true,
+        differential_checks_verified: ['0'],
+        evidence_score: 90,
+        gate_tier: 'VERIFIED_FIELD_SCREENING',
+        recheck_date: '2026-04-10',
+        condition_title: 'Ganoderma Old',
+        severity_level: 'critical',
+      },
+      {
+        id: 'd-new',
+        block_id: 'b-safe',
+        date: '2026-06-15',
+        zone: 'spear_young_fronds',
+        symptom: 'oryctes_v_cut',
+        spread_pattern: 'clustered',
+        has_gps_photo: true,
+        has_fertilizer_history_12m: true,
+        differential_checks_verified: ['0'],
+        evidence_score: 95,
+        gate_tier: 'VERIFIED_FIELD_SCREENING',
+        recheck_date: '2026-09-15',
+        condition_title: 'Oryctes Newest',
+        severity_level: 'critical',
+      },
+    ],
+    {
+      village_name: 'ALL',
+      farmer_group_code: 'ALL',
+      treatment_cohort: 'ALL',
+    }
+  );
+  assert.equal(aggSortedCrit.rows[0].latestCriticalOpt, 'Oryctes Newest');
+  assert.equal(aggSortedCrit.criticalOptReports[0].report.id, 'd-new');
 });
+
 

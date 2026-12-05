@@ -7,6 +7,7 @@ import type {
   HarvestLog,
   LabCorrection,
 } from '../types/agronomy';
+import { getLocalIsoDate, isValidIsoDate, round2 } from '../utils/formHelpers';
 
 type BlueprintProp = {
   maxLength?: number;
@@ -53,8 +54,8 @@ function clampString(val: string | undefined, maxLen: number, fallback = '-'): s
 }
 
 function normalizeDate(raw: string): string {
-  if (DATE_REGEX.test(raw)) return raw;
-  return new Date().toISOString().slice(0, 10);
+  if (DATE_REGEX.test(raw) && isValidIsoDate(raw)) return raw;
+  return getLocalIsoDate();
 }
 
 function sanitizeLabCorrection(lab?: LabCorrection): LabCorrection | null {
@@ -93,7 +94,7 @@ export function buildFirestoreBlockPayload(
     ),
     treatment_cohort: block.treatment_cohort,
     block_name: clampString(block.block_name, getMaxLen('BlockProfile', 'block_name', 120)),
-    area_ha: Math.min(10000, Math.max(0.01, Number(block.area_ha) || 1)),
+    area_ha: Math.min(10000, Math.max(0.01, round2(Number(block.area_ha) || 1))),
     planting_year: Math.min(2100, Math.max(1970, Math.round(Number(block.planting_year) || 2018))),
     total_palms: Math.min(1000000, Math.max(1, Math.round(Number(block.total_palms) || 136))),
     soil_type: block.soil_type,
@@ -122,9 +123,9 @@ export function buildFirestoreHarvestPayload(
     ownerUid: sanitizeDocId(ownerUid),
     date: normalizeDate(h.date),
     bunches_count: Math.min(1000000, Math.max(1, Math.round(Number(h.bunches_count) || 1))),
-    total_weight_kg: Math.min(10000000, Math.max(0.5, Number(h.total_weight_kg) || 1)),
+    total_weight_kg: Math.min(10000000, Math.max(0.5, round2(Number(h.total_weight_kg) || 1))),
     price_per_kg_idr: Math.min(1000000, Math.max(1, Math.round(Number(h.price_per_kg_idr) || 1))),
-    bjr: Math.min(200, Math.max(0, Number(h.bjr) || 0)),
+    bjr: Math.min(200, Math.max(0, round2(Number(h.bjr) || 0))),
     rotation_days:
       typeof h.rotation_days === 'number' && Number.isFinite(h.rotation_days)
         ? Math.min(3650, Math.max(0, Math.round(h.rotation_days)))
@@ -144,8 +145,8 @@ export function buildFirestoreFertilizationPayload(
     ownerUid: sanitizeDocId(ownerUid),
     date: normalizeDate(f.date),
     fertilizer_type: f.fertilizer_type,
-    total_kg: Math.min(1000000, Math.max(0.1, Number(f.total_kg) || 1)),
-    sacks_used: Math.min(100000, Math.max(1, Number(f.sacks_used) || 1)),
+    total_kg: Math.min(1000000, Math.max(0.1, round2(Number(f.total_kg) || 1))),
+    sacks_used: Math.min(100000, Math.max(0.01, round2(Number(f.sacks_used) || 1))),
     fertilizer_cost_idr: Math.max(0, Math.round(Number(f.fertilizer_cost_idr) || 0)),
     labor_cost_idr: Math.max(0, Math.round(Number(f.labor_cost_idr) || 0)),
     split_phase: clampString(f.split_phase, getMaxLen('FertilizationLog', 'split_phase', 100)),

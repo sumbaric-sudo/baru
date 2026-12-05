@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ImageOff } from 'lucide-react';
 
 interface FormattedRichTextProps {
@@ -10,7 +10,8 @@ interface FormattedRichTextProps {
  * using native React nodes (never raw HTML injection).
  */
 export const FormattedRichText: React.FC<FormattedRichTextProps> = ({ text }) => {
-  const parts = text.split(/(<em>.*?<\/em>)/g);
+  const tokenRegex = /(<em>.*?<\/em>|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g;
+  const parts = text.split(tokenRegex);
   return (
     <>
       {parts.map((part, idx) => {
@@ -18,6 +19,20 @@ export const FormattedRichText: React.FC<FormattedRichTextProps> = ({ text }) =>
           return (
             <em key={idx} className="italic">
               {part.slice(4, -5)}
+            </em>
+          );
+        }
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+          return (
+            <strong key={idx} className="font-bold text-[#0F172A]">
+              {part.slice(2, -2)}
+            </strong>
+          );
+        }
+        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+          return (
+            <em key={idx} className="italic">
+              {part.slice(1, -1)}
             </em>
           );
         }
@@ -39,6 +54,10 @@ export const DiagnosticImage: React.FC<DiagnosticImageProps> = ({
   className = 'w-full h-48 object-cover rounded-xl',
 }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed || !src) {
     return (

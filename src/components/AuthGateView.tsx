@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Lock, ShieldCheck, Sprout, Cloud, LogOut, X } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthGateViewProps {
   isCheckingSession: boolean;
@@ -39,7 +40,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
 
         <section
           aria-labelledby="auth-gate-title"
-          className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] p-6 sm:p-7 space-y-5"
+          className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 sm:p-7 space-y-5"
         >
           {isCheckingSession ? (
             <div className="py-10 text-center space-y-3">
@@ -147,6 +148,8 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             </>
           )}
         </section>
+
+        <PWAInstallButton variant="panel" />
 
         <p className="text-center text-xs font-medium text-slate-500">
           Created and developed by Pebri Adrianto Prasetia

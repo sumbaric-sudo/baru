@@ -11,6 +11,10 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'febri.whae29@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAILS = [
+  'febri.whae29@gmail.com',
+  'adriantofebri6@gmail.com',
+];
 
 export async function testConnection(): Promise<boolean> {
   try {

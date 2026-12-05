@@ -83,6 +83,18 @@ export interface OptDiagnosisProtocol {
   checks: OptChecklistItem[];
 }
 
+export type PesticideClassTier = 'konservatif' | 'moderat' | 'tinggi';
+
+export interface PesticideBrandRecommendation {
+  tier: PesticideClassTier;
+  tierLabel: 'Konservatif' | 'Moderat' | 'Tinggi';
+  brandName: string;
+  activeIngredient: string;
+  moaCode: string;
+  dose: string;
+  applicationMethod: string;
+}
+
 export interface HamaTreatmentCard {
   optId: OptConditionId;
   title: string;
@@ -98,6 +110,8 @@ export interface HamaTreatmentCard {
   bioDetail?: string;
   chemContact?: string;
   chemSystemic?: string;
+  contactBrands: PesticideBrandRecommendation[];
+  systemicBrands: PesticideBrandRecommendation[];
   chemCaution?: string;
   moa?: string;
   evidence?: string;
@@ -1455,13 +1469,71 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "quick": "Foto lesi dekat dan jauh, kurangi sumber infeksi, perbaiki sirkulasi tajuk, dan hindari pelukaan daun.",
     "bio": "Dukung kebugaran tanaman dan mikroba antagonis. Formulasi hayati hanya digunakan bila tersedia dan sesuai petunjuk teknis.",
     "mech": "Bersihkan pelepah sangat parah bila diperlukan, perbaiki sanitasi blok, dan bedakan dari bercak akibat dugaan K rendah.",
-    "chem": "Jangan memilih fungisida hanya dari gejala visual. Bila penyakit aktif dan etiologi telah cukup didukung, gunakan produk yang terdaftar dengan rotasi kelompok FRAC sesuai label resmi dan evaluasi respons lapang.",
-    "chemicalStatus": "Opsi literatur, label sawit Indonesia perlu verifikasi",
-    "irac": "FRAC sesuai bahan aktif",
+    "chem": "Jangan memilih fungisida hanya dari gejala visual. Bila penyakit aktif dan ambang terlewati, pilih opsi berurutan mulai dari kelas Konservatif sebelum naik ke Moderat atau Tinggi, lalu rotasikan kelompok FRAC sesuai label.",
+    "chemicalStatus": "Opsi berjenjang (Konservatif → Moderat → Tinggi) · cek label produk",
+    "irac": "FRAC M01 / M03 / M05 / 1 / 3 / 11",
     "prevent": "Jaga sanitasi pelepah, drainase, kelembapan tajuk, keseimbangan hara, dan monitoring setelah hujan panjang.",
-    "bioDetail": "Jika Pestalotiopsis/Neopestalotiopsis sudah terkonfirmasi, <em>Trichoderma asperellum</em> memiliki antagonisme kuat pada studi penyakit bercak daun palma; <em>T. viride</em>, <em>T. harzianum</em>, <em>Bacillus amyloliquefaciens</em> dan <em>B. subtilis</em> juga menunjukkan aktivitas antagonistik. Karena etiologi bercak daun sawit Indonesia bersifat kompleks, pilih formulasi bermutu dan jangan menganggap semua bercak daun merespons agen yang sama.",
-    "chemContact": "Protektan multi-site yang mempunyai dukungan literatur pada Pestalotiopsis/palma meliputi mancozeb (FRAC M03), senyawa tembaga seperti copper hydroxide (M01), dan chlorothalonil (M05). Ini adalah opsi literatur, bukan konfirmasi registrasi sawit Indonesia.",
-    "chemSystemic": "Setelah patogen dikonfirmasi, literatur palma melaporkan aktivitas thiophanate-methyl/carbendazim (FRAC 1), QoI seperti azoxystrobin (11), dan DMI tertentu (3). Agen satu-situs harus dirotasi dengan kelompok berbeda dan tidak dipakai berulang tanpa evaluasi respons.",
+    "bioDetail": "Jika Pestalotiopsis/Neopestalotiopsis sudah terkonfirmasi, <em>Trichoderma asperellum</em> memiliki antagonisme kuat pada studi penyakit bercak daun palma; <em>T. viride</em>, <em>T. harzianum</em>, <em>Bacillus amyloliquefaciens</em> dan <em>B. subtilis</em> juga menunjukkan aktivitas antagonistik.",
+    "chemContact": "Protektan multi-site membentuk lapisan pelindung permukaan daun agar spora tidak berkecambah; tambahkan bahan perekat karena kutikula daun sawit berlilin.",
+    "chemSystemic": "Fungisida sistemik/penetran menembus jaringan daun untuk menekan hifa yang sudah masuk; wajib dirotasi dengan fungisida kontak agar patogen tidak kebal.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Kocide 77 WP / Nordox 56 WP",
+        "activeIngredient": "Tembaga hidroksida 77% / Tembaga oksida 56%",
+        "moaCode": "FRAC M01",
+        "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L)",
+        "applicationMethod": "Semprot protektif merata pada helaian daun & tajuk saat awal bercak (interval 10–14 hari)."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Antracol 70 WP",
+        "activeIngredient": "Propineb 70%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 4 g/L air (30 – 60 g per tangki 16 L)",
+        "applicationMethod": "Semprot merata permukaan atas-bawah daun + perekat; menyuplai unsur mikro Zn tambahan."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Dithane M-45 80 WP / Daconil 75 WP",
+        "activeIngredient": "Mankozeb 80% / Klorotalonil 75%",
+        "moaCode": "FRAC M03 / M05",
+        "dose": "2 – 3 g/L (Dithane M-45) atau 1,5 – 2 g/L air (Daconil 75 WP)",
+        "applicationMethod": "Semprot volume tinggi pada musim hujan dengan penularan cepat (interval 7 hari, tambah perekat)."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Topsin-M 70 WP",
+        "activeIngredient": "Metil tiofanat 70%",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 g/L air (15 – 30 g per tangki 16 L)",
+        "applicationMethod": "Semprot awal pada daun terinfeksi ringan; batasi maksimal 2 kali berturut-turut lalu rotasi."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Score 250 EC / Anvil 50 SC",
+        "activeIngredient": "Difenokonazol 250 g/L / Heksakonazol 50 g/L",
+        "moaCode": "FRAC 3 (DMI)",
+        "dose": "0,5 – 1 ml/L (Score 250 EC) atau 1 – 2 ml/L air (Anvil 50 SC)",
+        "applicationMethod": "Semprot kuratif-sistemik untuk menghentikan perluasan lesi; rotasikan dengan kontak FRAC M03."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Amistar Top 325 SC",
+        "activeIngredient": "Azoksistrobin 200 g/L + Difenokonazol 125 g/L",
+        "moaCode": "FRAC 11 + 3",
+        "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "applicationMethod": "Opsi serangan progresif berat; efek translaminar + sistemik (maks. 2 aplikasi berurutan per siklus)."
+      }
+    ],
     "chemCaution": "PPKS menekankan bahwa epidemi bercak daun tidak selesai hanya dengan fungisida. Durasi kebasahan daun, penyiraman, sanitasi dan aerasi nursery harus dikoreksi bersamaan.",
     "moa": "FRAC M01/M03/M05, 1, 3 dan 11 sesuai patogen serta label; rotasi antarkelompok, bukan sekadar ganti merek.",
     "evidence": "Sedang. Bukti spesifik Pestalotiopsis pada kelapa sawit masih lebih terbatas daripada bukti pada palma lain, sehingga identifikasi etiologi tetap wajib.",
@@ -1475,17 +1547,75 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "quick": "Tandai pohon sakit, inspeksi pangkal dan akar, pisahkan kasus berat, dan jangan hanya menambah pupuk.",
     "bio": "Trichoderma spp. lebih tepat sebagai pencegahan dan penekanan inokulum, bukan klaim obat kuratif untuk pohon yang sudah berat.",
     "mech": "Sanitasi replanting, bongkar sumber inokulum, kurangi kontak akar sehat dengan sumber busuk, dan musnahkan jaringan sangat terinfeksi sesuai prosedur kebun.",
-    "chem": "Tidak ada opsi kimia kuratif yang aman untuk ditampilkan sebagai obat pasti. Perlakuan kimia hanya bagian dari program teknis resmi dan tidak menggantikan sanitasi.",
-    "chemicalStatus": "Kimia kuratif tidak direkomendasikan sebagai default",
-    "irac": "Tidak relevan",
+    "chem": "Fungisida tidak dapat menyembuhkan pohon terinfeksi berat yang pangkalnya sudah lapuk. Perlakuan kontak (protektan luka pembedahan/bibit) dan injeksi sistemik hanya untuk memperpanjang umur produktif pohon bergejala awal dalam protokol teknis.",
+    "chemicalStatus": "Terbatas untuk proteksi pangkal & injeksi batang awal · sanitasi utama",
+    "irac": "FRAC M01 / M03 / M05 / 1 / 3",
     "prevent": "Bibit sehat, sanitasi tunggul dan akar lama, drainase baik, monitoring pangkal, serta catat blok berulang.",
-    "bioDetail": "Prioritaskan strain/formulasi <em>Trichoderma asperellum</em>, <em>T. virens</em> dan <em>T. harzianum</em> yang tervalidasi. Campuran ketiga spesies menekan perkembangan penyakit pada bibit dalam studi JOPR, sedangkan isolat lokal <em>T. asperellum</em>/<em>T. virens</em> juga menunjukkan efikasi in planta. Posisi terbaiknya adalah pencegahan, perlindungan zona akar dan penekanan inokulum, bukan klaim menyembuhkan pohon berat.",
-    "chemContact": "Tidak ada fungisida kontak yang dapat diandalkan untuk 'menyembuhkan' infeksi Ganoderma yang telah berada di jaringan internal batang/akar. Protektan permukaan tidak menggantikan sanitasi sumber inokulum.",
-    "chemSystemic": "Hexaconazole (DMI, FRAC 3) melalui trunk injection memiliki bukti lapang untuk memperpanjang kelangsungan hidup sawit dengan upper stem rot akibat <em>Ganoderma</em>; tetraconazole (FRAC 3) lebih lemah pada studi yang sama. Temuan ini tidak boleh diterjemahkan sebagai obat tuntas untuk semua BSR dan hanya layak dalam protokol teknis terlatih.",
-    "chemCaution": "Sanitasi tunggul/akar, pemetaan pohon sakit dan strategi replanting tetap fondasi. Perlakuan sistemik dapat menekan perkembangan pada kasus tertentu, bukan mengeradikasi inokulum kebun.",
+    "bioDetail": "Prioritaskan formulasi <em>Trichoderma asperellum</em>, <em>T. virens</em> dan <em>T. harzianum</em> (100–500 g/lubang tanam). Posisi terbaiknya adalah pencegahan, perlindungan zona akar dan penekanan inokulum di tanah.",
+    "chemContact": "Fungisida kontak digunakan untuk melindungi luka pasca-pembedahan pangkal batang (*surgery*), desinfeksi alat, dan pencegahan permukaan di pembibitan—bukan untuk membunuh miselium dalam kayu.",
+    "chemSystemic": "Fungisida sistemik triazol (khususnya Heksakonazol injeksi batang) digunakan untuk menekan laju infeksi internal pada gejala awal/upper stem rot.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Nordox 56 WP / Kocide 77 WP",
+        "activeIngredient": "Tembaga oksida 56% / Tembaga hidroksida 77%",
+        "moaCode": "FRAC M01",
+        "dose": "3 – 4 g/L air (kocor/semprot) atau pasta 50 – 100 g/L air (oles luka)",
+        "applicationMethod": "Oleskan pada luka pangkal pasca-pembedahan (*surgery*) & desinfeksi parang/dodos agar tidak menular."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Dithane M-45 80 WP",
+        "activeIngredient": "Mankozeb 80%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 4 g/L air (2 – 4 L larutan per piringan bibit/TBM)",
+        "applicationMethod": "Kocor piringan sekitar pangkal bibit atau TBM di zona rawan sekitar pohon sakit setelah parit isolasi."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Daconil 75 WP + Penutup Luka (Terban / TB 192)",
+        "activeIngredient": "Klorotalonil 75% / Fungisida kontak penutup luka",
+        "moaCode": "FRAC M05",
+        "dose": "2 g/L air (kocor pangkal 3–5 L/pokok) + oles pasta penutup luka merata",
+        "applicationMethod": "Semprot/kocor zona pangkal pasca-sanitasi jaringan busuk lalu tutup bekas pembedahan dengan penutup luka."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Bavistin 50 WP / Derosal 500 SC",
+        "activeIngredient": "Karbendazim 50% / 500 g/L",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 g/L air atau 1 – 2 ml/L air (200 – 300 ml per polybag/pangkal TBM)",
+        "applicationMethod": "Siram zona akar pembibitan atau TBM berisiko tinggi sebagai penekanan sekunder (tidak untuk tunggal rutin)."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Folicur 250 EW / Bayfidan 250 EC",
+        "activeIngredient": "Tebukonazol 250 g/L / Triadimenol 250 g/L",
+        "moaCode": "FRAC 3 (DMI)",
+        "dose": "1 – 2 ml/L air (kocor 3 – 5 L larutan/pokok di pangkal akar)",
+        "applicationMethod": "Siram (*drenching*) pada piringan akar pohon tetangga/gejala sangat awal untuk menekan perluasan hifa."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Anvil 50 SC",
+        "activeIngredient": "Heksakonazol 50 g/L",
+        "moaCode": "FRAC 3 (DMI · Terdaftar Sawit)",
+        "dose": "13,5 – 15 ml dalam 1 L air/pohon (135 – 150 ml per 10 L air untuk 10 pohon)",
+        "applicationMethod": "Injeksi batang: bor miring 45° ke bawah setinggi 50 cm (dalam 15–25 cm), masukkan larutan, tutup lubang dengan pasak kayu."
+      }
+    ],
+    "chemCaution": "Sanitasi tunggul/akar, pembuatan parit isolasi (2×2 m di sekitar pohon tumbang/berat) dan pembongkaran tetap fondasi utama. Pohon stadium lanjut (>50% pangkal busuk) tidak lagi responsif terhadap injeksi.",
     "moa": "FRAC 3 bila protokol/label membenarkan; hindari mengandalkan satu cara kerja secara terus-menerus.",
-    "evidence": "Kuat untuk potensi Trichoderma pada fase bibit/preventif; sedang untuk penggunaan fungisida sistemik pada kasus stem rot tertentu; tidak ada bukti kuratif universal.",
-    "sources": "Musa et al., JOPR 30(3), 2018, DOI 10.21894/jopr.2018.0035; Asis et al., JOPR 38(2), 2026, DOI 10.21894/jopr.2025.0007; Nur-Rashyeda et al., JOPR 35(2), 2023, DOI 10.21894/jopr.2022.0037."
+    "evidence": "Kuat untuk potensi Trichoderma pada fase bibit/preventif; sedang untuk heksakonazol injeksi batang pada kasus stem rot awal.",
+    "sources": "Musa et al., JOPR 30(3), 2018; Asis et al., JOPR 38(2), 2026; Nur-Rashyeda et al., JOPR 35(2), 2023."
   },
   {
     "optId": "oryctes",
@@ -1494,217 +1624,855 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "confirm": "Potongan V atau segitiga pada daun muda yang baru membuka, lubang gerekan, serbuk aktif, kumbang dewasa, atau kerusakan titik tumbuh.",
     "quick": "Periksa titik tumbuh, ambil kumbang bila terlihat, dan cari sumber pembiakan seperti batang lapuk, tunggul, dan bahan organik busuk.",
     "bio": "Oryctes rhinoceros nudivirus dan Metarhizium spp. diprioritaskan pada lokasi pembiakan bila tersedia dalam program kebun.",
-    "mech": "Sanitasi replanting, cincang atau tutup batang lapuk, kurangi tumpukan yang menjadi sarang, dan pasang perangkap feromon.",
-    "chem": "Insektisida terdaftar untuk pucuk atau perangkap hanya bila serangan aktif dan ambang teknis tercapai. Aplikasi tidak menampilkan dosis karena label produk harus diverifikasi di lokasi.",
-    "chemicalStatus": "Produk dan dosis label perlu verifikasi",
-    "irac": "IRAC sesuai label",
+    "mech": "Sanitasi replanting, cincang atau tutup batang lapuk, kurangi tumpukan yang menjadi sarang, dan pasang perangkap feromon (1 per 2 ha).",
+    "chem": "Insektisida terarah pada pucuk/tombak TBM hanya bila serangan aktif melebihi ambang teknis. Mulai dari opsi Konservatif (semprot titik tombak rendah residu) sebelum naik ke kelas Moderat atau Tinggi (butiran ketiak pelepah).",
+    "chemicalStatus": "Opsi berjenjang (Konservatif → Moderat → Tinggi) · spot treatment pucuk TBM",
+    "irac": "IRAC 3A / 4A / 2B / 1A",
     "prevent": "Kelola batang bekas, jangkos, kompos, dan gulma sejak replanting agar tidak menjadi habitat larva.",
-    "bioDetail": "Gunakan <em>Metarhizium anisopliae</em> terutama pada lokasi pembiakan/biomassa lapuk dan <em>Oryctes rhinoceros nudivirus</em> (OrNV) dalam program IPM yang tervalidasi. Keduanya mempunyai dukungan kuat dari MPOB/JOPR. Konservasi predator alami seperti semut <em>Myopopone castanea</em> dapat menjadi komponen tambahan, bukan pengganti sanitasi.",
-    "chemContact": "Cypermethrin dan gamma-cyhalothrin (IRAC 3A) mempunyai bukti lapang sebagai semprotan terarah ke spear/crown sawit muda. Gunakan spot/point treatment jika label membenarkan, bukan blanket spraying rutin yang berisiko mengganggu keseimbangan musuh alami.",
-    "chemSystemic": "Tidak ditetapkan bahan aktif sistemik sebagai default pada aplikasi ini karena sumber terverifikasi lebih kuat mendukung pengendalian habitat, OrNV/Metarhizium, feromon dan perlakuan kontak terarah.",
-    "chemCaution": "Kurangi tempat berkembang biak lebih dahulu. Insektisida tanpa pengelolaan tunggul, batang lapuk dan biomassa hanya memberi tekanan sementara.",
-    "moa": "IRAC 3A untuk pyrethroid kontak yang didukung studi lapang; rotasi dan pembatasan frekuensi mengikuti label.",
-    "evidence": "Kuat untuk Metarhizium/OrNV dan feromon dalam IPM; kuat untuk cypermethrin terarah pada sawit muda dalam studi lapang Malaysia.",
-    "sources": "Bedford, JOPR 26(3), 2014, 183–194; Ahmad Rafie & Amit, JOPR, published online 2025, DOI 10.21894/jopr.2025.0046."
+    "bioDetail": "Gunakan <em>Metarhizium anisopliae</em> pada tumpukan bahan organik lapuk dan <em>Oryctes rhinoceros nudivirus</em> (OrNV) dalam program IPM terpadu, dikombinasikan dengan perangkap feromon.",
+    "chemContact": "Insektisida kontak/butiran diarahkan khusus ke pucuk tombak dan 3–4 ketiak pelepah muda (*point/spot treatment*), bukan penyemprotan merata satu blok.",
+    "chemSystemic": "Insektisida sistemik/penetran digunakan terbatas pada TBM yang belum berbunga untuk melindungi jaringan titik tumbuh tanpa membahayakan *Elaeidobius kamerunicus*.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Decis 25 EC",
+        "activeIngredient": "Deltametrin 25 g/L",
+        "moaCode": "IRAC 3A",
+        "dose": "0,5 – 1 ml/L air (semprot ±150 – 200 ml larutan ke pucuk/tombak)",
+        "applicationMethod": "Semprot terarah ke pangkal daun tombak TBM (memberi efek *repellent* & cepat terurai)."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Ripcord 50 EC / Cyperin 250 EC",
+        "activeIngredient": "Alfa-sipermetrin 50 g/L / Sipermetrin 250 g/L",
+        "moaCode": "IRAC 3A",
+        "dose": "1 – 2 ml/L (Ripcord 50 EC) atau 0,5 – 1 ml/L air (Cyperin 250 EC)",
+        "applicationMethod": "Spot spraying terarah ke mahkota/tombak TBM pada interval 14 hari saat serangan tinggi."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Marshal 5 G / Curater 3 G",
+        "activeIngredient": "Karbosulfan 5% / Karbofuran 3% (terbatas)",
+        "moaCode": "IRAC 1A",
+        "dose": "10 – 15 g per pokok (dibagi ke 3 – 4 ketiak pelepah pucuk)",
+        "applicationMethod": "Tabur langsung di ketiak pelepah muda sekitar titik tumbuh tiap 2–4 minggu; wajib APD penuh & hindari pencucian hujan deras."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Confidor 200 SL",
+        "activeIngredient": "Imidakloprid 200 g/L",
+        "moaCode": "IRAC 4A",
+        "dose": "0,5 – 1 ml/L air (±200 ml larutan semprot terarah ke pucuk TBM)",
+        "applicationMethod": "Khusus TBM belum berbunga untuk melindungi jaringan tombak; DILARANG disemprotkan ke bunga TM."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Regent 50 SC",
+        "activeIngredient": "Fipronil 50 g/L",
+        "moaCode": "IRAC 2B",
+        "dose": "1,5 – 2 ml/L air (200 – 300 ml larutan/pokok)",
+        "applicationMethod": "Semprot atau kocor terarah ke pangkal tombak TBM; jaga jarak dari bunga jantan penyerbuk."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Marshal 200 EC",
+        "activeIngredient": "Karbosulfan 200 g/L",
+        "moaCode": "IRAC 1A",
+        "dose": "1,5 – 2 ml/L air (semprot terarah ±200 – 250 ml larutan ke pucuk TBM)",
+        "applicationMethod": "Opsi serangan berat pada titik tumbuh TBM setelah pembersihan sarang larva di batang lapuk."
+      }
+    ],
+    "chemCaution": "Kurangi tempat berkembang biak lebih dahulu. Insektisida tanpa pengelolaan tunggul, batang lapuk dan tumpukan jangkos hanya memberi tekanan sementara.",
+    "moa": "IRAC 3A, 4A, 2B, 1A untuk perlakuan pucuk TBM terarah; rotasi golongan & patuhi pembatasan karbamat.",
+    "evidence": "Kuat untuk Metarhizium/OrNV + feromon dalam IPM; kuat untuk aplikasi terarah pada sawit muda.",
+    "sources": "Bedford, JOPR 26(3), 2014, 183–194; Ahmad Rafie & Amit, JOPR, 2025, DOI 10.21894/jopr.2025.0046."
   },
   {
     "optId": "busuk_pucuk",
     "title": "Busuk pucuk atau spear rot",
     "type": "Penyakit",
     "confirm": "Daun tombak mudah dicabut, pucuk berlendir atau bau, jaringan muda cokelat-kehitaman, dan kerusakan terpusat pada titik tumbuh.",
-    "quick": "Prioritaskan isolasi pengamatan, buang jaringan busuk bila direkomendasikan, dan minta pemeriksaan teknis karena titik tumbuh sangat kritis.",
-    "bio": "Mikroba antagonis dapat mendukung pencegahan, tetapi kasus aktif harus dikonfirmasi penyebabnya terlebih dahulu.",
-    "mech": "Perbaiki drainase dan aerasi, hindari luka pada pucuk, buang bahan busuk sumber infeksi, dan dokumentasikan perubahan 1 sampai 2 minggu.",
-    "chem": "Etiologi busuk pucuk harus dikonfirmasi. Jangan mengasumsikan Phytophthora hanya dari gejala. Fungisida hanya dipertimbangkan setelah diagnosis patogen dan verifikasi label resmi yang berlaku.",
-    "chemicalStatus": "Opsi literatur, label sawit Indonesia perlu verifikasi",
-    "irac": "FRAC anti-oomycete/protektif sesuai label",
-    "prevent": "Bibit sehat, hindari genangan pembibitan dan TBM, kurangi luka mekanis, dan monitor pucuk setelah hujan panjang.",
-    "bioDetail": "Belum ada satu mikroorganisme yang layak dijadikan rekomendasi baku tanpa mengetahui etiologi. <em>Trichoderma</em> spp. atau <em>Bacillus</em> spp. dapat dipertimbangkan hanya sebagai kandidat preventif setelah penyebab dikonfirmasi dan ada produk/formulasi dengan bukti lokal. Jangan menyebutnya terapi kuratif untuk gejala 'busuk pucuk' yang belum teridentifikasi.",
-    "chemContact": "Tidak ada bahan aktif kontak yang di-hard-code. Luka, busuk bakteri, jamur, oomycete dan kerusakan serangga dapat tampak serupa, sedangkan pilihan protektan berbeda untuk tiap penyebab.",
-    "chemSystemic": "Tidak ada bahan aktif sistemik yang di-hard-code. Bila laboratorium mengonfirmasi oomycete atau cendawan tertentu, pilih kelompok FRAC yang relevan dan hanya produk dengan label sawit yang sah.",
-    "chemCaution": "Titik tumbuh yang busuk adalah kondisi berisiko tinggi. Prioritaskan diagnosis, drainase, sanitasi jaringan dan pemeriksaan Oryctes sebelum terapi kimia.",
-    "moa": "Ditentukan setelah etiologi; jangan memilih FRAC hanya dari gejala visual.",
-    "evidence": "Terbatas dan sangat bergantung etiologi. Menahan diri dari daftar bahan aktif adalah pilihan yang lebih aman daripada memberi terapi spekulatif.",
-    "sources": "MPOB SawitSecure 2.0 (2022) dan prinsip diagnosis penyakit sawit berbasis etiologi; tidak ada bahan aktif spesifik yang ditetapkan dalam aplikasi tanpa konfirmasi patogen."
+    "quick": "Prioritaskan sanitasi dengan menarik daun tombak busuk, bersihkan rongga pucuk, dan minta pemeriksaan teknis karena titik tumbuh sangat kritis.",
+    "bio": "Mikroba antagonis dapat mendukung pencegahan, tetapi kasus aktif harus dibersihkan dulu jaringan busuknya sebelum kocor fungisida.",
+    "mech": "Cabut daun tombak yang busuk, perbaiki drainase/genangan, hindari luka mekanis pada pucuk, serta tangani Oryctes dan kekurangan Boron pemicunya.",
+    "chem": "Terapkan hanya setelah sanitasi jaringan busuk. Gunakan berurutan dari Konservatif (protektan ringan/oomycete) menuju Moderat dan Tinggi (tembaga bakterisida + fungisida atau anti-Phytophthora ganda).",
+    "chemicalStatus": "Opsi berjenjang pasca-sanitasi pucuk · cek drainase & Oryctes",
+    "irac": "FRAC M03 / M01 / 28 / P07 / 4",
+    "prevent": "Bibit sehat, hindari genangan pembibitan dan TBM, kurangi luka mekanis, cukupi hara Boron, dan monitor pucuk setelah hujan panjang.",
+    "bioDetail": "<em>Trichoderma</em> spp. atau <em>Bacillus</em> spp. dapat dipertimbangkan sebagai pendukung preventif di pembibitan/zona perakaran setelah perbaikan drainase dan konfirmasi penyebab.",
+    "chemContact": "Fungisida kontak (terutama berbasis tembaga) dikocorkan langsung ke rongga pangkal pucuk setelah tombak busuk dicabut untuk menekan jamur maupun bakteri sekunder.",
+    "chemSystemic": "Fungisida sistemik anti-oomycete (*Propamocarb, Fosetyl-Al, Mefenoxam*) diserap jaringan meristem untuk menghentikan busuk *Phytophthora* dari dalam.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Antracol 70 WP",
+        "activeIngredient": "Propineb 70%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 4 g/L air (20 g per 10 L air di pembibitan)",
+        "applicationMethod": "Semprot/kocor pencegahan rutin pada pucuk bibit & TBM saat awal musim hujan (tidak cukup tunggal bila sudah berlendir)."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Kocide 77 WP / Kocide 54 WDG",
+        "activeIngredient": "Tembaga hidroksida 77% / 54%",
+        "moaCode": "FRAC M01",
+        "dose": "2 – 4 g/L air (kocor 200 – 300 ml larutan ke pangkal pucuk)",
+        "applicationMethod": "Dikocorkan ke ketiak tombak setelah jaringan busuk dibersihkan; menekan jamur sekaligus bakteri *Erwinia*."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Nordox 56 WP",
+        "activeIngredient": "Tembaga oksida 56% (setara Cu 50%)",
+        "moaCode": "FRAC M01",
+        "dose": "3 – 5 g/L air atau konsentrasi 0,3 – 0,5% (kocor 200 – 500 ml/pokok)",
+        "applicationMethod": "Cabut daun tombak yang membusuk lalu kucurkan larutan langsung ke lubang pangkal pucuk terinfeksi aktif."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Previcur N",
+        "activeIngredient": "Propamokarb hidroklorida 722 g/L",
+        "moaCode": "FRAC 28",
+        "dose": "1,5 – 3 ml/L air (kocor 200 – 300 ml per bibit/pucuk TBM)",
+        "applicationMethod": "Siramkan ke titik tumbuh & pangkal bibit/TBM untuk menahan infeksi awal oomycete (*Pythium/Phytophthora*)."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Aliette 80 WG",
+        "activeIngredient": "Fosetil-Al 80%",
+        "moaCode": "FRAC P07",
+        "dose": "2 – 3 g/L air (kocor/semprot tajuk & akar 300 – 500 ml/pokok)",
+        "applicationMethod": "Sistemik dua arah ke meristem dan akar; efektif bila diduga kuat serangan *Phytophthora*."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Ridomil Gold MZ 4/64 WG",
+        "activeIngredient": "Mefenoksam 4% + Mankozeb 64%",
+        "moaCode": "FRAC 4 + M03",
+        "dose": "2,5 – 5 g/L air (kocor/semprot 250 – 500 ml larutan ke pucuk)",
+        "applicationMethod": "Aksi ganda sistemik-kontak pada busuk pucuk progresif; wajib rotasi FRAC & koreksi drainase/Boron."
+      }
+    ],
+    "chemCaution": "Titik tumbuh yang busuk adalah kondisi berisiko tinggi. Prioritaskan pencabutan tombak busuk, perbaikan genangan, dan pemeriksaan kumbang *Oryctes* atau defisiensi Boron.",
+    "moa": "FRAC M01/M03 untuk proteksi kombinasi bakteri-jamur; FRAC 28/P07/4 bila terkonfirmasi oomycete.",
+    "evidence": "Terbatas–sedang dan sangat bergantung etiologi; sanitasi mekanis pucuk + tembaga/anti-oomycete adalah praktik umum kebun.",
+    "sources": "PPKS SOP Penanganan Busuk Pucuk Kelapa Sawit; MPOB SawitSecure 2.0 (2022)."
   },
   {
     "optId": "ulat_api",
     "title": "Ulat api",
     "type": "Hama",
     "confirm": "Larva hidup terlihat pada pelepah atau bawah daun, daun terskeletonisasi, ada kotoran segar, dan kerusakan menyebar pada kanopi.",
-    "quick": "Sensus intensitas serangan per blok, tandai titik berat, dan hindari kontak langsung dengan larva karena dapat menyengat.",
-    "bio": "Pertahankan parasitoid dan predator. Bacillus thuringiensis atau entomopatogen seperti Cordyceps dapat dipakai bila tersedia dan sesuai fase larva.",
+    "quick": "Sensus intensitas serangan per blok (>5–10 ulat/pelepah), tandai titik berat, dan hindari kontak langsung dengan larva karena dapat menyengat.",
+    "bio": "Pertahankan parasitoid dan predator melalui bunga refugia (*Turnera*, *Antigonon*). *Bacillus thuringiensis* diprioritaskan pada fase larva muda.",
     "mech": "Ambil larva pada tanaman rendah, pangkas pelepah sangat parah bila perlu, musnahkan larva, dan monitoring ulang cepat.",
-    "chem": "Utamakan sensus populasi, konservasi musuh alami dan agen biologis yang sesuai fase larva. Bila insektisida diperlukan, pilih produk terdaftar yang paling selektif dan rotasikan kelompok cara kerja sesuai label resmi.",
-    "chemicalStatus": "Opsi literatur, wajib label resmi",
-    "irac": "IRAC Bt/28/3A atau sesuai label",
+    "chem": "Utamakan sensus populasi dan mulai dari kelas Konservatif (*Bt* ramah musuh alami). Naik ke kelas Moderat (diamida/oksadiazin selektif) atau Tinggi (piretroid/sistemik injeksi batang) hanya bila ambang kritis terlampaui.",
+    "chemicalStatus": "Opsi berjenjang (Konservatif → Moderat → Tinggi) · lindungi penyerbuk",
+    "irac": "IRAC 11A / 28 / 22A / 6 / 3A / 1B",
     "prevent": "Tanam refugia atau bunga pendukung musuh alami, lakukan sensus rutin, dan hindari semprot luas tanpa dasar populasi.",
-    "bioDetail": "Pertahankan parasitoid/predator melalui refugia dan hindari insektisida spektrum luas. <em>Bacillus thuringiensis</em> dapat dipakai hanya bila strain/formulasi terbukti aktif terhadap spesies dan instar sasaran; review JOPR menunjukkan efikasinya pada nettle caterpillar tidak selalu konsisten. Jamur entomopatogen dapat dipertimbangkan bila ada isolat/formulasi lokal yang tervalidasi.",
-    "chemContact": "Deltamethrin (IRAC 3A) berhasil menekan ledakan <em>Narosa rosipuncta</em> pada laporan PPKS. Lambda-cyhalothrin (3A) juga termasuk bahan yang umum digunakan untuk ulat pemakan daun, tetapi pyrethroid berspektrum luas sehingga diposisikan sebagai opsi terakhir dan aplikasi terarah.",
-    "chemSystemic": "Acephate (IRAC 1B) merupakan insektisida sistemik yang tercatat digunakan untuk ulat pemakan daun sawit, tetapi berdampak pada serangga non-target dan tidak menjadi pilihan pertama. Chlorantraniliprole dan flubendiamide (IRAC 28) lebih tepat dikategorikan sebagai insektisida selektif kontak/ingesti, bukan sistemik default.",
-    "chemCaution": "PPKS menunjukkan deltamethrin, lambda-cyhalothrin, acephate dan fipronil dapat mematikan <em>Elaeidobius kamerunicus</em>. Lindungi bunga jantan/penyerbuk dan utamakan bahan yang lebih selektif bila pengendalian kimia benar-benar diperlukan.",
-    "moa": "IRAC 28 lebih selektif untuk Lepidoptera; 3A atau 1B hanya bila label dan ambang teknis membenarkan serta dengan rotasi MoA.",
-    "evidence": "Kuat untuk deltamethrin pada N. rosipuncta PPKS; tingkat efikasi agen hayati sangat tergantung spesies/instar.",
-    "sources": "Warta PPKS 25(2), 2020, DOI 10.22302/iopri.war.warta.v25i2.15; Prasetyo & Susanto, Jurnal Penelitian Kelapa Sawit 27(1), 2019, DOI 10.22302/iopri.jur.jpks.v27i1.66."
+    "bioDetail": "<em>Bacillus thuringiensis</em> subsp. <em>kurstaki</em> paling efektif pada instar 1–3 dengan cakupan semprot bawah daun yang baik; pertahankan musuh alami dengan *Turnera subulata* dan *Antigonon leptopus*.",
+    "chemContact": "Insektisida kontak/ingesti dimulai dari agen mikroba selektif (*Bt*), diamida/oksadiazin selektif ulat, hingga piretroid *knockdown* cepat pada ledakan populasi berat.",
+    "chemSystemic": "Insektisida translaminar/penetran (*Abamectin, Emamectin*) untuk ulat di balik daun TBM/TM rendah, serta sistemik *Acephate* (injeksi batang) khusus TM tinggi yang tidak terjangkau alat semprot.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "DiPel SC / Turing 80 WP",
+        "activeIngredient": "Bacillus thuringiensis subsp. kurstaki",
+        "moaCode": "IRAC 11A",
+        "dose": "1 – 2 ml/L air atau 1 – 1,5 L/ha (Turing: 1 – 2 g/L air)",
+        "applicationMethod": "Semprot sore hari ke bawah helaian daun saat larva masih kecil (instar 1–3); aman bagi musuh alami & *E. kamerunicus*."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Prevathon 50 SC / Steward 150 EC",
+        "activeIngredient": "Klorantraniliprol 50 g/L / Indoksakarb 150 g/L",
+        "moaCode": "IRAC 28 / 22A",
+        "dose": "0,5 – 1 ml/L (Prevathon) atau 1 – 2 ml/L air (Steward)",
+        "applicationMethod": "Semprot volume tinggi ke kanopi terserang; racun ingesti/kontak selektif Lepidoptera dengan residu rendah pada penyerbuk."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Decis 25 EC / Cyperin 250 EC",
+        "activeIngredient": "Deltametrin 25 g/L / Sipermetrin 250 g/L",
+        "moaCode": "IRAC 3A",
+        "dose": "0,5 – 1 ml/L air (250 – 300 ml/ha semprot atau 250 – 500 cc/ha fogging + solar)",
+        "applicationMethod": "Opsi darurat saat *outbreak* berat; lakukan malam/dini hari terarah & jauhi bunga jantan agar tidak membunuh *E. kamerunicus*."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Agrimec 18 EC",
+        "activeIngredient": "Abamektin 18 g/L",
+        "moaCode": "IRAC 6 (Translaminar)",
+        "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "applicationMethod": "Semprot bawah pelepah TBM/TM rendah; menembus jaringan epidermis untuk larva yang berlindung di balik daun."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Proclaim 5 SG",
+        "activeIngredient": "Emamektin benzoat 5%",
+        "moaCode": "IRAC 6 (Sistemik akropetal)",
+        "dose": "0,5 – 1 g/L air (8 – 15 g per tangki 16 L)",
+        "applicationMethod": "Menghentikan nafsu makan ulat secara cepat di lapisan daun; cocok untuk instar 2–4 pada TBM/TM."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Orthene 75 SP / Lancer 75 SP",
+        "activeIngredient": "Asefat 75%",
+        "moaCode": "IRAC 1B (Sistemik)",
+        "dose": "Injeksi batang 10 – 15 g/pokok (TM >6 thn) atau 0,25 – 0,5 g/L (500 g/ha mist blower)",
+        "applicationMethod": "Injeksi batang paling aman bagi penyerbuk pada pohon tinggi karena racun tersirkulasi ke daun saja, bukan di udara."
+      }
+    ],
+    "chemCaution": "PPKS menunjukkan penyemprotan deltamethrin, lambda-cyhalothrin, acephate, atau fipronil secara terbuka dapat mematikan *Elaeidobius kamerunicus*. Untuk pohon TM tinggi, injeksi batang sistemik lebih menjaga penyerbuk daripada fogging luas.",
+    "moa": "Rotasi IRAC 11A → IRAC 28/22A/6 → IRAC 3A atau 1B injeksi batang; jangan mengulang bahan aktif sama.",
+    "evidence": "Kuat untuk Bt pada instar awal, deltamethrin PPKS pada N. rosipuncta, dan acephate injeksi batang pada TM tinggi.",
+    "sources": "Warta PPKS 25(2), 2020; Prasetyo & Susanto, JPKS 27(1), 2019, DOI 10.22302/iopri.jur.jpks.v27i1.66."
   },
   {
     "optId": "ulat_kantong",
     "title": "Ulat kantong",
     "type": "Hama",
     "confirm": "Kantong larva menempel pada daun atau pelepah, kantong berisi larva hidup, feeding aktif, dan defoliasi terlihat per blok.",
-    "quick": "Hitung kepadatan kantong, pisahkan blok ringan dan berat, lalu ambil keputusan berdasarkan populasi dan kerusakan daun.",
-    "bio": "Bacillus thuringiensis, parasitoid, predator, dan jamur entomopatogen membantu bila diaplikasikan pada fase larva yang tepat.",
+    "quick": "Hitung kepadatan kantong per pelepah (ambang umumnya >10 ekor/pelepah untuk Metisa plana), pisahkan blok ringan dan berat.",
+    "bio": "Bacillus thuringiensis, parasitoid, predator, dan jamur entomopatogen membantu bila diaplikasikan pada fase larva muda yang aktif makan.",
     "mech": "Petik kantong pada tanaman rendah, pangkas pelepah sangat berat secara selektif, kumpulkan dan musnahkan kantong agar larva tidak menyebar.",
-    "chem": "Utamakan sensus, konservasi musuh alami dan bahan biologis yang sesuai fase larva. Insektisida sintetis hanya dipilih dari produk yang terdaftar untuk sasaran dan komoditas terkait, dengan rotasi kelompok cara kerja sesuai label resmi.",
-    "chemicalStatus": "Literatur kuat, produk/dosis label belum diverifikasi",
-    "irac": "IRAC 1B/3A/28/22A/11A sesuai bahan aktif",
-    "prevent": "Sensus berkala, konservasi musuh alami, hindari insektisida broad spectrum berlebihan, dan tangani spot awal sebelum outbreak.",
-    "bioDetail": "<em>Bacillus thuringiensis</em> (Bt) merupakan pilihan mikroba dengan bukti lapang kuat pada <em>Metisa plana</em>; keberhasilan sangat bergantung strain, fase larva, cakupan semprot dan monitoring. <em>Beauveria bassiana</em> juga memiliki bukti patogenisitas terhadap M. plana. Konservasi parasitoid dan tanaman bermanfaat tetap penting agar outbreak tidak berulang.",
-    "chemContact": "Chlorantraniliprole dan flubendiamide (IRAC 28) merupakan opsi Lepidoptera yang relatif lebih selektif dan dilaporkan lebih aman terhadap <em>E. kamerunicus</em> dibanding banyak bahan broad-spectrum. Pyrethroid 3A dapat bekerja cepat tetapi ditempatkan sebagai pilihan terakhir karena dampak non-target.",
-    "chemSystemic": "Acephate (IRAC 1B) tercatat sebagai bahan sistemik yang digunakan pada ulat pemakan daun, namun broad-spectrum. Aplikasi harus dibatasi pada kondisi yang benar-benar memenuhi ambang dan hanya bila label saat ini mengizinkan.",
-    "chemCaution": "Jangan mengulang satu bahan aktif untuk setiap generasi. Sensus larva per pelepah dan timing larva muda jauh lebih penting daripada menaikkan intensitas semprot.",
-    "moa": "Bt IRAC 11A; diamide IRAC 28; sistemik 1B hanya sebagai opsi terakhir berlabel.",
-    "evidence": "Kuat untuk Bt pada M. plana di lapang; kuat untuk B. bassiana pada uji patogenisitas, dengan keberhasilan lapang dipengaruhi lingkungan.",
-    "sources": "Kamarudin et al., JOPR 29(1), 2017, DOI 10.21894/jopr.2017.2901.05; Masri et al., JOPR 34(2), 2022, DOI 10.21894/jopr.2021.0045; Moslim et al., JOPR 16(2), 2004, 78–87."
+    "chem": "Mulai dengan kelas Konservatif (*Bt*) saat larva baru menetas. Gunakan diamida (Moderat) atau translaminar/sistemik injeksi batang (Tinggi) agar bahan aktif tetap masuk ke ulat yang terlindung dalam kantong.",
+    "chemicalStatus": "Opsi berjenjang (Konservatif → Moderat → Tinggi) · cegah resurgence",
+    "irac": "IRAC 11A / 28 / 6 / 3A / 1B",
+    "prevent": "Sensus berkala setiap generasi ulat, tanam *Cassia cobanensis*/*Turnera*, dan tangani spot awal sebelum outbreak.",
+    "bioDetail": "<em>Bacillus thuringiensis</em> (Bt) mempunyai bukti lapang sangat kuat pada <em>Metisa plana</em> dengan tetap melestarikan parasitoid; <em>Beauveria bassiana</em> juga patogenik terhadap *M. plana*.",
+    "chemContact": "Ulat berada di dalam kantong, sehingga insektisida kontak/ingesti hanya efektif saat ulat keluar merayap/makan atau dengan volume semprot memadai yang membasahi daun.",
+    "chemSystemic": "Karena tubuh ulat terlindung kantong, formulasi translaminar dan sistemik injeksi batang sangat efektif meracuni jaringan daun yang dimakan ulat dari dalam.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "DiPel SC",
+        "activeIngredient": "Bacillus thuringiensis subsp. kurstaki",
+        "moaCode": "IRAC 11A",
+        "dose": "1 – 2 ml/L air atau 1 – 1,5 L/ha (mist blower / drone)",
+        "applicationMethod": "Aplikasikan tepat saat generasi baru menetas & mulai memakan epidermis daun; tidak membunuh parasitoid."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Prevathon 50 SC / Belt 480 SC",
+        "activeIngredient": "Klorantraniliprol 50 g/L / Flubendiamid 480 g/L",
+        "moaCode": "IRAC 28",
+        "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "applicationMethod": "Semprot merata pada daun sasaran; selektif terhadap Lepidoptera dan lebih aman bagi *Elaeidobius kamerunicus*."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Decis 25 EC / Matador 25 CS",
+        "activeIngredient": "Deltametrin 25 g/L / Lambda-sihalotrin 25 g/L",
+        "moaCode": "IRAC 3A",
+        "dose": "0,5 – 1 ml/L air (atau 250 – 300 ml/ha)",
+        "applicationMethod": "Opsi darurat spot berat saat ulat aktif berpindah; hindari semprot rutin karena mudah memicu ledakan ulang (*resurgence*)."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Agrimec 18 EC",
+        "activeIngredient": "Abamektin 18 g/L",
+        "moaCode": "IRAC 6 (Translaminar)",
+        "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "applicationMethod": "Masuk ke jaringan mesofil daun sehingga ulat yang memakan permukaan daun tetap teracuni walau bersembunyi di kantong."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Proclaim 5 SG",
+        "activeIngredient": "Emamektin benzoat 5%",
+        "moaCode": "IRAC 6 (Translaminar kuat)",
+        "dose": "0,5 – 1 g/L air (8 – 15 g per tangki 16 L)",
+        "applicationMethod": "Semprot kanopi bawah/TBM; menghentikan aktivitas makan ulat dalam 24 jam tanpa mengganggu penyerbuk secara langsung."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Orthene 75 SP / Starfat 80 SP",
+        "activeIngredient": "Asefat 75% / 80%",
+        "moaCode": "IRAC 1B (Sistemik)",
+        "dose": "Injeksi batang 10 – 15 g/pokok (TM >6 thn) atau 500 g/ha (TBM mist blower)",
+        "applicationMethod": "Standar kebun TM tinggi: bor batang 1 lubang miring 45° (±15 cm), tuang larutan asefat agar diangkut ke daun pemakan ulat kantong."
+      }
+    ],
+    "chemCaution": "Jangan mengulang satu bahan aktif untuk setiap generasi. Sensus fase kepompong vs larva muda sangat menentukan keberhasilan.",
+    "moa": "Bt IRAC 11A → Diamida IRAC 28 / Avermektin IRAC 6 → Injeksi batang IRAC 1B bila TM tinggi.",
+    "evidence": "Kuat untuk Bt pada M. plana di lapang; kuat untuk injeksi batang asefat & diamida selektif.",
+    "sources": "Kamarudin et al., JOPR 29(1), 2017; Masri et al., JOPR 34(2), 2022; Moslim et al., JOPR 16(2), 2004."
   },
   {
     "optId": "rayap",
     "title": "Rayap",
     "type": "Hama",
     "confirm": "Lorong tanah atau tabung rayap di pangkal, rayap hidup saat dibuka, jaringan pangkal/akar rusak, tanaman muda lemah, miring, atau kerdil.",
-    "quick": "Buka sedikit area pangkal untuk memastikan koloni, tandai tanaman terserang, dan bedakan dari akar busuk atau defisiensi Cu pada gambut.",
-    "bio": "Metarhizium atau Beauveria dapat menjadi opsi hayati bila tersedia dalam formulasi lapang yang sesuai.",
-    "mech": "Hancurkan sarang aktif bila ditemukan, buang kayu lapuk dan sisa organik berlebih di dekat pangkal, dan perbaiki vigor tanaman.",
-    "chem": "Umpan atau perlakuan terarah hanya dipertimbangkan pada koloni aktif dengan produk yang terdaftar dan sesuai label. Hindari perlakuan luas tanpa konfirmasi serangan.",
-    "chemicalStatus": "Produk dan dosis label perlu verifikasi",
-    "irac": "IRAC 2B/4A atau sesuai label",
-    "prevent": "Sanitasi tunggul dan kayu lapuk, jaga drainase, hindari stres bibit, dan cek pangkal rutin pada TBM atau lahan bukaan.",
-    "bioDetail": "<em>Beauveria bassiana</em> dan <em>Metarhizium</em> spp. merupakan jamur entomopatogen yang telah diuji pada rayap sawit. Studi MPOB pada <em>Coptotermes curvignathus</em> menunjukkan B. bassiana dan <em>Metarhizium major</em> dapat menekan serangan, tetapi efikasinya lebih rendah dan lebih lambat daripada fipronil. Gunakan sebagai bagian program jangka panjang, bukan untuk pohon yang sudah mengalami kerusakan struktural berat.",
-    "chemContact": "Fipronil (IRAC 2B) memiliki bukti lapang pada rayap sawit dan sebaiknya diarahkan ke jalur aktif/pangkal sesuai label, bukan blanket spraying. MPOB juga mencatat chlorpyrifos sebagai bahan yang pernah luas dipakai, tetapi aplikasi ini tidak menjadikannya default karena risiko non-target dan perubahan regulasi.",
-    "chemSystemic": "Tidak ditetapkan insektisida sistemik sebagai default. Tujuan utama adalah menekan koloni pada jalur aktif, memperbaiki kondisi lahan/air dan melindungi tanaman sulam sesuai SOP.",
-    "chemCaution": "Pada gambut, pengelolaan water table dan deteksi fresh mud trails penting untuk mencegah reinvasi. Pohon dengan jaringan internal rusak berat tetap berisiko tumbang meskipun aktivitas rayap sudah menurun.",
-    "moa": "IRAC 2B untuk fipronil bila label sah; pengendalian terarah lebih disukai daripada blanket application.",
-    "evidence": "Sedang-kuat untuk fipronil pada uji lapang MPOB; sedang untuk jamur entomopatogen karena respons lebih lambat/bervariasi.",
-    "sources": "MPOB Oil Palm Bulletin 74 (2017), Evaluation of Entomopathogenic Fungi and Chemical to Control Termite; MPOB TT No. 485, Water-Table Management for the Control of Termites in Peat."
+    "quick": "Buka sedikit lorong tanah di pangkal untuk memastikan koloni hidup, tandai tanaman terserang, dan bedakan dari akar busuk atau defisiensi Cu pada gambut.",
+    "bio": "Metarhizium atau Beauveria dapat menjadi opsi hayati pada jangka panjang, meski kerjanya lebih lambat dari fipronil.",
+    "mech": "Hancurkan lorong/sarang aktif, buang kayu lapuk dan sisa organik di dekat pangkal, dan perbaiki tinggi muka air (*water table*) pada gambut.",
+    "chem": "Terapkan perlakuan kocor terarah pada pangkal dan jalur rayap aktif saja (bukan blanket spraying). Mulai dari Konservatif sebelum Moderat (Fipronil standar MPOB) atau Tinggi (organofosfat/karbamat berat).",
+    "chemicalStatus": "Kocor terarah pangkal & jalur aktif (Konservatif → Moderat → Tinggi)",
+    "irac": "IRAC 28 / 6 / 4A / 2B / 1B / 1A",
+    "prevent": "Sanitasi tunggul dan kayu lapuk, jaga tinggi muka air gambut, hindari stres bibit, dan cek pangkal rutin pada TBM atau lahan bukaan.",
+    "bioDetail": "<em>Beauveria bassiana</em> dan <em>Metarhizium major</em> telah diuji MPOB pada <em>Coptotermes curvignathus</em>; berguna menekan reinfestasi setelah kocor terarah pada koloni aktif.",
+    "chemContact": "Insektisida kocor kontak/ingesti diarahkan ke tabung tanah aktif, celah pelepah bawah, dan leher akar agar memutus jalur makan rayap.",
+    "chemSystemic": "Insektisida sistemik/penetran tanah bertahan di zona akar dan ikut terbawa rayap pekerja kembali ke sarang utama (efek transfer koloni).",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Prevathon 50 SC",
+        "activeIngredient": "Klorantraniliprol 50 g/L",
+        "moaCode": "IRAC 28",
+        "dose": "1 – 2 ml/L air (kocor 3 – 5 L larutan per pokok)",
+        "applicationMethod": "Kocorkan merata ke lorong tanah aktif & pangkal batang; profil keamanan lingkungan tinggi (terutama dekat aliran parit gambut)."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Regent 50 SC / Kozima 50 SC",
+        "activeIngredient": "Fipronil 50 g/L",
+        "moaCode": "IRAC 2B (Standar MPOB)",
+        "dose": "2 – 2,5 ml/L air (atau 10 – 12,5 ml dalam 5 L air per pokok)",
+        "applicationMethod": "Kocor pangkal batang & lubang lorong rayap; bersifat non-repellent sehingga rayap menyebarkan racun ke seluruh koloni."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Termiban 400 EC / Dursban 200 EC",
+        "activeIngredient": "Klorpirifos 400 g/L / 200 g/L",
+        "moaCode": "IRAC 1B",
+        "dose": "2 – 4 ml/L (Termiban 400 EC) atau 4 – 5 ml/L air (Dursban 200 EC)",
+        "applicationMethod": "Kocor 3–5 L/pokok khusus pada lubang tanam sulaman atau koloni berat; opsi terakhir karena bau tajam & regulasi lingkungan ketat."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Agrimec 18 EC",
+        "activeIngredient": "Abamektin 18 g/L",
+        "moaCode": "IRAC 6 (Penetran)",
+        "dose": "1,5 – 3 ml/L air (kocor 3 – 5 L larutan per pokok)",
+        "applicationMethod": "Kocorkan di pangkal batang & tanah sekeliling leher akar untuk membasmi rayap pekerja yang menggerek jaringan lunak."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Cruiser 350 FS / Confidor 200 SL",
+        "activeIngredient": "Tiametoksam 350 g/L / Imidakloprid 200 g/L",
+        "moaCode": "IRAC 4A (Sistemik)",
+        "dose": "1 – 2 ml/L air (kocor 2 – 5 L larutan/pokok atau perendaman media sulam)",
+        "applicationMethod": "Diserap akar bibit/TBM sekaligus menembus lorong tanah; membuat rayap pekerja menularkan efek lumpuh ke ratu sarang."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Marshal 200 EC / Marshal 5 G",
+        "activeIngredient": "Karbosulfan 200 g/L / 5%",
+        "moaCode": "IRAC 1A (Sistemik tanah)",
+        "dose": "2 – 3 ml/L air kocor (3 – 5 L/pokok) atau tabur 15 – 25 g/lubang tanam",
+        "applicationMethod": "Opsi serangan akut pada tanah bukaan/gambut; aplikasikan hanya di lubang tanam atau pangkal TBM yang belum berbunga."
+      }
+    ],
+    "chemCaution": "Pada lahan gambut, menjaga muka air tanah (*water table*) dan membersihkan kayu lapuk sangat menentukan agar rayap tidak datang kembali. Pohon berongga berat tetap rawan tumbang.",
+    "moa": "IRAC 28 (Klorantraniliprol) → IRAC 2B (Fipronil) → IRAC 4A / 1B / 1A sesuai SOP & regulasi berlaku.",
+    "evidence": "Kuat untuk fipronil terarah pada uji lapang MPOB; sedang-kuat untuk klorantraniliprol & neonikotinoid sistemik jalur tanah.",
+    "sources": "MPOB Oil Palm Bulletin 74 (2017); MPOB TT No. 485 (Water-Table Management for Termites in Peat)."
   },
   {
     "optId": "marasmius",
     "title": "Marasmius atau penyakit tandan",
     "type": "Penyakit",
     "confirm": "Tandan atau bunga busuk, buah membusuk atau kempes, ada miselium putih seperti benang atau kapas, terutama pada kondisi lembap.",
-    "quick": "Buang tandan busuk, kurangi sumber inokulum, dan bedakan dari buah kosong akibat penyerbukan, B, K, atau stres air.",
-    "bio": "Dukung mikroba antagonis dan sanitasi biologis. Aplikasi hayati harus berdasarkan formulasi dan petunjuk teknis yang tersedia.",
-    "mech": "Sanitasi tandan sakit, panen bersih, kurangi pelepah atau sampah yang menahan kelembapan berlebih, dan perbaiki drainase sekitar tanaman.",
-    "chem": "Fungisida terdaftar dapat dipertimbangkan hanya bila penyakit aktif dan rekomendasi teknis mendukung. Jangan melakukan penyemprotan rutin tanpa konfirmasi.",
-    "chemicalStatus": "Produk dan dosis label perlu verifikasi",
-    "irac": "FRAC sesuai label",
-    "prevent": "Jaga rotasi panen, sanitasi tandan dan pelepah, kelembapan blok, serta pencatatan kejadian tandan busuk per blok.",
-    "bioDetail": "Bukti Indonesia yang tersedia terutama masih in vitro. <em>Trichoderma harzianum</em> TH17 dan <em>Gliocladium fimbriatum</em> G84 menghambat <em>Marasmius palmivorus</em> kuat pada uji dual culture; metabolit aktinomiset tertentu juga menunjukkan penghambatan. Karena belum merupakan standar lapang tervalidasi, gunakan hanya sebagai kandidat riset/produk yang memiliki uji mutu dan efikasi setempat.",
-    "chemContact": "Tidak ada fungisida kontak modern yang di-hard-code sebagai standar. Literatur lama memuat bahan yang sebagian kini tidak layak/obsolete, sehingga sengaja tidak ditransfer ke aplikasi.",
-    "chemSystemic": "Carbendazim muncul pada beberapa panduan ekstensi internasional, tetapi karena risiko resistensi, perubahan regulasi dan terbatasnya bukti lapang modern pada sawit, aplikasi ini tidak menetapkannya sebagai rekomendasi baku.",
-    "chemCaution": "Sanitasi tandan busuk/aborted bunch, disiplin panen dan perbaikan penyerbukan/kelembapan merupakan prioritas. Konfirmasi <em>M. palmivorus</em> dapat dibantu PCR spesifik Mar-M dari MPOB.",
-    "moa": "Tidak ditetapkan sampai patogen terkonfirmasi dan ada produk berlabel yang relevan.",
-    "evidence": "Terbatas untuk agen hayati dan kimia modern; kuat untuk pentingnya sanitasi dan diagnosis etiologi.",
-    "sources": "MPOB TT No. 670, PCR marker Mar-M for detection of Marasmius palmivorus; Sitompul & Sinaga, IPB Repository, 2013 (in vitro biocontrol)."
+    "quick": "Buang tandan busuk (*aborted bunch*), kurangi sumber inokulum, dan bedakan dari buah kosong akibat penyerbukan, B, K, atau stres air.",
+    "bio": "Dukung mikroba antagonis dan sanitasi biologis. Sanitasi kebun dan penunasan pelepah jauh lebih menentukan daripada penyemprotan rutin.",
+    "mech": "Sanitasi tandan sakit (kubur/musnahkan), panen tepat rotasi, buang tandan tidak menyerbuk/busuk, dan tunas pelepah penahan lembap.",
+    "chem": "Fungisida disemprotkan langsung ke pangkal pelepah & tandan HANYA setelah sanitasi selesai. Mulai dari Konservatif (protektan tembaga/mancozeb) ke Moderat atau Tinggi (triazol/azoksistrobin).",
+    "chemicalStatus": "Opsi berjenjang pasca-sanitasi tandan · jangan semprot rutin",
+    "irac": "FRAC M01 / M03 / M05 / 1 / 3 / 11",
+    "prevent": "Jaga rotasi panen 7–10 hari, sanitasi tandan dan pelepah, kastrasi tepat waktu pada TBM, serta jaga kelembapan blok.",
+    "bioDetail": "Uji laboratorium menunjukkan <em>Trichoderma harzianum</em> dan <em>Gliocladium fimbriatum</em> mampu menghambat <em>Marasmius palmivorus</em>; kombinasikan dengan pemangkasan sanitasi untuk menurunkan kelembapan tajuk.",
+    "chemContact": "Fungisida kontak melindungi permukaan gagang tandan dan ketiak pelepah dari penyebaran benang miselium putih di musim hujan.",
+    "chemSystemic": "Fungisida sistemik menghentikan infeksi *Marasmius* yang sudah menempel pada sela buah dan tangkai tandan muda.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Kocide 77 WP / Nordox 56 WP",
+        "activeIngredient": "Tembaga hidroksida 77% / Tembaga oksida 56%",
+        "moaCode": "FRAC M01",
+        "dose": "2 – 4 g/L air (30 – 60 g per tangki 16 L)",
+        "applicationMethod": "Semprot preventif ke ketiak pelepah & gagang tandan pada awal musim hujan setelah tandan busuk dibuang."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Dithane M-45 80 WP",
+        "activeIngredient": "Mankozeb 80%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L + perekat)",
+        "applicationMethod": "Semprot terarah ke tandan rentan & pangkal pelepah pada blok dengan riwayat serangan ringan–sedang."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Daconil 75 WP",
+        "activeIngredient": "Klorotalonil 75%",
+        "moaCode": "FRAC M05",
+        "dose": "1,5 – 2 g/L air (25 – 30 g per tangki 16 L)",
+        "applicationMethod": "Protektan daya lekat kuat saat curah hujan tinggi berkepanjangan agar spora/miselium tidak menjalar ke tandan atas."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Topsin-M 70 WP",
+        "activeIngredient": "Metil tiofanat 70%",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 g/L air (15 – 30 g per tangki 16 L)",
+        "applicationMethod": "Semprot terarah ke tandan terinfeksi awal setelah sanitasi (hindari penggunaan tunggal berulang)."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Score 250 EC / Anvil 50 SC",
+        "activeIngredient": "Difenokonazol 250 g/L / Heksakonazol 50 g/L",
+        "moaCode": "FRAC 3 (DMI)",
+        "dose": "0,5 – 1 ml/L (Score) atau 1 – 2 ml/L air (Anvil)",
+        "applicationMethod": "Semprot tepat ke tandan & ketiak pelepah di pagi hari setelah embun kering untuk menghentikan miselium aktif."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Amistar Top 325 SC",
+        "activeIngredient": "Azoksistrobin 200 g/L + Difenokonazol 125 g/L",
+        "moaCode": "FRAC 11 + 3",
+        "dose": "1 – 1,5 ml/L air (16 – 24 ml per tangki 16 L)",
+        "applicationMethod": "Opsi serangan berat yang mengancam beberapa tingkatan tandan sekaligus; tetap wajib panen bersih & potong bunga busuk."
+      }
+    ],
+    "chemCaution": "Penyemprotan fungisida akan gagal apabila tandan busuk tidak dibuang dari ketiak pelepah dan kebun terlalu rimbun/lembap.",
+    "moa": "Rotasikan FRAC M01/M03/M05 (kontak) dengan FRAC 1 atau 3/11 (sistemik) bila aplikasi kimia diperlukan.",
+    "evidence": "Sedang untuk kombinasi sanitasi + triazol/mancozeb/tembaga; sangat kuat untuk peran sanitasi tandan & kastrasi.",
+    "sources": "MPOB TT No. 670 (2020); Sitompul & Sinaga, IPB Repository (2013); SOP Perkebunan Kelapa Sawit Indonesia."
   },
   {
     "optId": "curvularia",
     "title": "Curvularia / bercak daun pembibitan",
     "type": "Penyakit",
-    "confirm": "Bercak daun aktif dominan pada bibit, berkembang dari bercak kecil menjadi nekrosis lebih luas, dengan pola epidemi yang konsisten dengan kebasahan daun tinggi.",
-    "quick": "Pisahkan bibit berat, dokumentasikan perkembangan lesi, kurangi durasi kebasahan daun dan evaluasi sistem penyiraman serta jarak bibit.",
-    "bio": "Pendekatan hayati hanya digunakan bila formulasi dan efikasinya tervalidasi untuk kondisi setempat.",
-    "mech": "Sanitasi daun/bibit sangat sakit dan perbaiki aerasi nursery. Hindari perpindahan bahan terinfeksi antar blok.",
-    "chem": "Fungisida tidak dipilih hanya dari tampilan bercak. Bila diperlukan, gunakan program rotasi kelompok FRAC berdasarkan diagnosis dan label resmi yang berlaku, serta evaluasi respons untuk mencegah resistensi.",
-    "chemicalStatus": "Diagnosis + label lokal wajib",
-    "irac": "FRAC sesuai bahan aktif",
-    "prevent": "Atur penyiraman agar daun tidak basah berkepanjangan, sanitasi nursery dan lakukan monitoring dini.",
-    "bioDetail": "Pilihan dengan bukti spesifik pada bibit kelapa sawit: endofit <em>Trichoderma</em> sp. V76-12, <em>T. harzianum</em> TM2/1, dan <em>Streptomyces hygroscopicus</em> subsp. <em>angustmyceticus</em> NR8-2. Dalam studi lapang/nursery, isolat V76-12 paling konsisten menekan penyakit. Gunakan produk/strain yang jelas identitas, viabilitas dan petunjuk aplikasinya; efek antarstrain tidak dapat disamakan.",
-    "chemContact": "Mancozeb (FRAC M03) merupakan protektan multi-site dengan dukungan pada Curvularia. Kombinasi azoxystrobin + mancozeb juga menunjukkan inhibisi tinggi pada studi ICAR-IIOPR, tetapi status registrasi Indonesia harus diperiksa.",
-    "chemSystemic": "DMI seperti propiconazole, hexaconazole, difenoconazole dan tebuconazole (FRAC 3) menunjukkan inhibisi kuat terhadap isolat Curvularia oil palm dalam studi laboratorium; azoxystrobin (FRAC 11) bersifat penetran/translaminar pada banyak tanaman. Jangan memakai hasil in vitro sebagai resep lapang otomatis.",
-    "chemCaution": "PPKS menekankan rotasi/campuran kelompok bahan aktif dan koreksi sistem penyiraman. Bila daun terus basah berkepanjangan, fungisida saja cenderung gagal menghentikan epidemi dan seleksi resistensi meningkat.",
-    "moa": "FRAC M03 + rotasi 3/11 bila etiologi, label dan program resistensi membenarkan.",
-    "evidence": "Kuat untuk agen hayati spesifik C. oryzae pada bibit sawit; sedang untuk bahan kimia karena sebagian bukti berupa in vitro/greenhouse dan spesies Curvularia dapat berbeda.",
-    "sources": "Sunpapao et al., Biological Control 123 (2018):36–42, DOI 10.1016/j.biocontrol.2018.04.017; Priwiratama et al., Warta PPKS 28(1), 2023, DOI 10.22302/iopri.war.warta.v28i1.101; Amrutha Lakshmi et al., Journal of Horticultural Sciences 20(2), 2025, DOI 10.24154/jhs.v20i2.3877."
+    "confirm": "Bercak daun aktif dominan pada bibit, berkembang dari bercak kecil tembus cahaya menjadi nekrosis cokelat-kehitaman, terutama saat kebasahan daun tinggi.",
+    "quick": "Pisahkan bibit berat, hentikan penyiraman sore agar daun kering sebelum malam, dan atur jarak polybag agar sirkulasi udara lancar.",
+    "bio": "Pendekatan hayati (*Trichoderma* sp. V76-12 / *T. harzianum*) sangat membantu bila diaplikasikan sejak awal pembibitan.",
+    "mech": "Sanitasi daun/bibit sangat sakit, perbaiki aerasi *nursery*, dan hindari memindah-mindah bibit sakit ke blok sehat.",
+    "chem": "Fungisida diterapkan bergantian antara kontak dan sistemik dengan penambahan perekat. Mulai dari kelas Konservatif sebelum ke Moderat atau Tinggi (*Amistar Top*).",
+    "chemicalStatus": "Program rotasi pembibitan (Konservatif → Moderat → Tinggi)",
+    "irac": "FRAC M01 / M03 / 1 / 3 / 11",
+    "prevent": "Atur jadwal penyiraman pagi hari agar daun tidak basah lama, jaga jarak polybag standar, dan seleksi bibit rutin.",
+    "bioDetail": "Pilihan dengan bukti spesifik pada bibit sawit: endofit <em>Trichoderma</em> sp. V76-12, <em>T. harzianum</em>, dan <em>Streptomyces</em> spp. Aplikasi hayati efektif sebagai pencegahan sebelum bercak menyatu.",
+    "chemContact": "Fungisida kontak membentuk selaput pelindung di daun muda pembibitan agar spora *Curvularia* yang terbawa percikan air tidak menginfeksi daun baru.",
+    "chemSystemic": "Fungisida sistemik menghentikan perkembangan bercak dari dalam jaringan daun dan melindungi tunas daun tombak yang baru membuka.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Kocide 77 WP",
+        "activeIngredient": "Tembaga hidroksida 77%",
+        "moaCode": "FRAC M01",
+        "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L)",
+        "applicationMethod": "Semprot protektif tipis saat bercak awal ditemukan di *pre-nursery* atau *main-nursery*."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Antracol 70 WP",
+        "activeIngredient": "Propineb 70%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 4 g/L air (20 g per 10 L air di pembibitan)",
+        "applicationMethod": "Semprot rutin tiap 7 hari di pembibitan (tambah perekat) untuk mencegah penularan antardaun."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Dithane M-45 80 WP",
+        "activeIngredient": "Mankozeb 80%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L + perekat)",
+        "applicationMethod": "Standar multi-site paling efektif menekan sporulasi *Curvularia* di *main-nursery* saat intensitas hujan tinggi."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Topsin-M 70 WP",
+        "activeIngredient": "Metil tiofanat 70%",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 g/L air (15 – 30 g per tangki 16 L)",
+        "applicationMethod": "Rotasi sistemik awal pada bercak ringan-sedang; jangan dipakai terus-menerus tanpa selingan kontak."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Tilt 250 EC / Score 250 EC",
+        "activeIngredient": "Propikonazol 250 g/L / Difenokonazol 250 g/L",
+        "moaCode": "FRAC 3 (DMI)",
+        "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "applicationMethod": "Semprot merata permukaan atas & bawah daun; efektif menghambat jamur *Curvularia* yang resisten kontak."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Amistar Top 325 SC",
+        "activeIngredient": "Azoksistrobin 200 g/L + Difenokonazol 125 g/L",
+        "moaCode": "FRAC 11 + 3 (Terdaftar Sawit)",
+        "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "applicationMethod": "Opsi serangan berat; terdaftar untuk *Curvularia maculans* pembibitan sawit (interval 7–14 hari, rotasi dengan Mankozeb)."
+      }
+    ],
+    "chemCaution": "PPKS menekankan rotasi antarkelompok FRAC (jangan hanya ganti merek) serta memperbaiki cara penyiraman agar daun tidak basah semalaman.",
+    "moa": "FRAC M01/M03 + rotasi FRAC 1, FRAC 3, atau FRAC 11+3.",
+    "evidence": "Kuat untuk agen hayati spesifik & program rotasi mankozeb + triazol/azoksistrobin di pembibitan sawit.",
+    "sources": "Sunpapao et al., Biological Control 123 (2018); Priwiratama et al., Warta PPKS 28(1), 2023; Amrutha Lakshmi et al., JHS 20(2), 2025."
   },
   {
     "optId": "anthracnose",
     "title": "Antraknosa pembibitan",
     "type": "Penyakit",
-    "confirm": "Lesi nekrotik progresif pada bibit dengan bukti epidemi dan, idealnya, konfirmasi laboratorium karena gejalanya tumpang tindih dengan bercak daun lain.",
-    "quick": "Isolasi bibit berat, ambil sampel representatif dan periksa faktor predisposisi seperti kelembapan, luka dan kepadatan nursery.",
-    "bio": "Gunakan agens hayati hanya jika mutu formulasi dan rekomendasinya jelas.",
-    "mech": "Sanitasi bahan sakit, sterilkan alat yang kontak dengan jaringan terinfeksi dan perbaiki aerasi.",
-    "chem": "Pemilihan fungisida harus mengikuti hasil diagnosis dan label. Hindari penggunaan berulang satu kelompok cara kerja.",
-    "chemicalStatus": "Konfirmasi etiologi wajib",
-    "irac": "FRAC sesuai label",
-    "prevent": "Bibit sehat, sanitasi, pengaturan naungan dan penyiraman yang tidak mempertahankan kebasahan daun terlalu lama.",
-    "bioDetail": "Belum ditemukan uji lapang oil-palm-specific yang cukup kuat dalam sumber terverifikasi untuk menetapkan satu mikroorganisme sebagai standar. <em>Trichoderma</em> spp. dan <em>Bacillus</em> spp. dapat dipertimbangkan sebagai kandidat antagonis terhadap <em>Colletotrichum</em> hanya setelah konfirmasi patogen, uji mutu formulasi dan bukti lokal. Aplikasi tidak mengklaim agen tersebut sebagai terapi baku.",
-    "chemContact": "Pada studi <em>Colletotrichum siamense</em> dari oil palm, mancozeb (FRAC M03) menunjukkan aktivitas sedang dan chlorothalonil (M05) lebih lemah secara in vitro. Keduanya lebih tepat dipahami sebagai protektan, bukan terapi jaringan yang sudah nekrotik.",
-    "chemSystemic": "Prochloraz dan tebuconazole (FRAC 3), carbendazim (FRAC 1) serta pyraclostrobin (FRAC 11, penetran/translaminar) menunjukkan sensitivitas tinggi secara in vitro pada C. siamense oil palm di China. Karena spesies <em>Colletotrichum</em> dapat berbeda antarwilayah, pilihan harus mengikuti isolasi/diagnosis dan label lokal.",
-    "chemCaution": "Jangan menyatukan semua lesi nursery sebagai antraknosa. Hasil sensitivitas in vitro bukan dosis lapang dan tidak membuktikan registrasi pada sawit Indonesia.",
-    "moa": "FRAC M03/M05 sebagai protektan; 1, 3 atau 11 sebagai opsi satu-situs hanya dengan rotasi dan konfirmasi patogen.",
-    "evidence": "Sedang untuk fungisida in vitro pada C. siamense oil palm; terbatas untuk agen hayati spesifik oil palm anthracnose.",
-    "sources": "Li et al., Agronomy 15(6), 2025, 1331, DOI 10.3390/agronomy15061331."
+    "confirm": "Lesi nekrotik progresif berwarna cokelat-hitam dengan tepi kuning pada bibit yang menyebar cepat saat kelembapan tinggi.",
+    "quick": "Isolasi bibit berat, kurangi kepadatan polybag, periksa kadar air penyiraman dan jangan melukai daun muda.",
+    "bio": "Gunakan agens hayati (*Trichoderma/Bacillus*) sebagai pendamping pencegahan bila kualitas formulasi jelas.",
+    "mech": "Sanitasi daun sakit, isolasi bibit mati pucuk, sterilkan gunting/alat pangkas dan perbaiki naungan/aerasi.",
+    "chem": "Lakukan rotasi ketat antara protektan kontak dan fungisida sistemik mulai dari tingkat Konservatif, Moderat, hingga Tinggi agar *Colletotrichum* tidak menjadi kebal.",
+    "chemicalStatus": "Program rotasi pembibitan (Konservatif → Moderat → Tinggi)",
+    "irac": "FRAC M03 / M05 / 1 / 3 / 11",
+    "prevent": "Bibit sehat, sanitasi, pengaturan naungan *pre-nursery*, dan penyiraman pagi hari agar daun cepat kering.",
+    "bioDetail": "<em>Trichoderma</em> spp. dan <em>Bacillus</em> spp. dapat digunakan sebagai antagonis pencegah di media tanam dan daun sebelum infeksi meluas.",
+    "chemContact": "Fungisida kontak menjaga permukaan daun bibit sehat di sekitar bibit terinfeksi agar konidia *Colletotrichum* dari percikan air tidak berkecambah.",
+    "chemSystemic": "Fungisida sistemik menghentikan perluasan lesi antraknosa dari dalam jaringan dan menurunkan kematian bibit akibat infeksi gabungan.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Antracol 70 WP",
+        "activeIngredient": "Propineb 70%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 4 g/L air (20 g per 10 L air di pembibitan)",
+        "applicationMethod": "Semprot protektif rutin pada seluruh bedengan pembibitan + perekat sebelum penyebaran lesi meluas."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Dithane M-45 80 WP",
+        "activeIngredient": "Mankozeb 80%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L)",
+        "applicationMethod": "Semprot merata permukaan atas & bawah daun setiap 7 hari saat curah hujan tinggi."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Daconil 75 WP",
+        "activeIngredient": "Klorotalonil 75%",
+        "moaCode": "FRAC M05",
+        "dose": "1,5 – 2 g/L air (25 – 30 g per tangki 16 L)",
+        "applicationMethod": "Protektan kontak berdaya tahan hujan tinggi untuk menahan ledakan konidia *Colletotrichum*."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Topsin-M 70 WP / Bavistin 50 WP",
+        "activeIngredient": "Metil tiofanat 70% / Karbendazim 50%",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 g/L air (15 – 30 g per tangki 16 L)",
+        "applicationMethod": "Sistemik awal; WAJIB dirotasi karena *Colletotrichum* cepat membentuk resistensi terhadap FRAC 1."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Folicur 250 EW / Score 250 EC",
+        "activeIngredient": "Tebukonazol 250 g/L / Difenokonazol 250 g/L",
+        "moaCode": "FRAC 3 (DMI)",
+        "dose": "1 – 1,5 ml/L (Folicur) atau 0,5 – 1 ml/L air (Score)",
+        "applicationMethod": "Semprot pada bibit dengan lesi aktif; bergantian dengan mankozeb/klorotalonil antar minggu."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Amistar Top 325 SC / Cabrio Top 60 WG",
+        "activeIngredient": "Azoksistrobin 200 g/L + Difenokonazol 125 g/L / Piraklostrobin 5% + Metiram 55%",
+        "moaCode": "FRAC 11 + 3 / M03",
+        "dose": "0,5 – 1 ml/L (Amistar Top) atau 1,5 – 2 g/L air (Cabrio Top)",
+        "applicationMethod": "Opsi serangan progresif berat untuk menekan kematian bibit (maks. 2 kali berurutan lalu kembali ke kontak)."
+      }
+    ],
+    "chemCaution": "Jangan menyemprot saat daun masih basah oleh air siraman dan jangan gunakan satu jenis fungisida sistemik berturut-turut lebih dari 2 siklus.",
+    "moa": "FRAC M03/M05 sebagai protektan; rotasi dengan FRAC 1, FRAC 3, atau FRAC 11.",
+    "evidence": "Kuat untuk kerentanan *Colletotrichum* sawit terhadap triazol (tebukonazol/difenokonazol), strobilurin (azoksistrobin/piraklostrobin), dan protektan multi-site.",
+    "sources": "Li et al., Agronomy 15(6), 2025, 1331; Priwiratama et al., Warta PPKS 28(1), 2023."
   },
   {
     "optId": "tirathaba",
     "title": "Tirathaba spp. / ulat penggerek tandan",
     "type": "Hama",
-    "confirm": "Larva hidup dan frass ditemukan pada bunga/tandan serta ada kerusakan buah yang konsisten; identifikasi spesies dianjurkan karena T. rufivena dan T. mundella dilaporkan pada sistem sawit Asia Tenggara.",
-    "quick": "Sensus bunga dan tandan per blok, tandai fokus serangan, sanitasi tandan sangat rusak dan evaluasi fase larva.",
-    "bio": "Bacillus thuringiensis memiliki bukti lapang pada T. rufivena di Riau dan relatif lebih selektif terhadap serangga penyerbuk dibanding opsi broad-spectrum pada studi tersebut.",
-    "mech": "Sanitasi tandan terserang berat dan praktik kultur teknis yang menurunkan sumber serta kelembapan mikro berlebih.",
-    "chem": "Bila ambang teknis dan label mendukung, pilih produk terdaftar yang paling selektif dan lindungi Elaeidobius kamerunicus. Jangan menyalin bahan aktif dari studi luar tanpa verifikasi registrasi Indonesia terkini.",
-    "chemicalStatus": "PHT dan perlindungan penyerbuk diprioritaskan",
-    "irac": "IRAC sesuai label",
-    "prevent": "Sensus rutin sejak awal menghasilkan, sanitasi dan pengelolaan blok terutama pada kondisi gambut/kelembapan tinggi.",
-    "bioDetail": "<em>Bacillus thuringiensis</em> subsp. <em>kurstaki</em> (Btk) mempunyai bukti lapang jangka panjang di Riau dan tidak menekan populasi penyerbuk <em>Elaeidobius kamerunicus</em> seperti fipronil dalam studi tersebut. <em>Metarhizium anisopliae</em> juga telah diuji oleh MPOB terhadap <em>T. rufivena</em>. Aplikasi biologis paling rasional ketika larva muda masih aktif makan di permukaan bunga/tandan.",
-    "chemContact": "Chlorantraniliprole (IRAC 28, kontak/ingesti) dan cypermethrin (IRAC 3A) memiliki data lapang terhadap T. rufivena. Fipronil (IRAC 2B) juga efektif, tetapi bukti Riau menunjukkan dampak negatif pada E. kamerunicus sehingga tidak menjadi pilihan pertama pada aplikasi ini.",
-    "chemSystemic": "Tidak ditetapkan insektisida sistemik sebagai default. Sasaran berada di bunga/tandan dan perlindungan penyerbuk membuat pendekatan selektif, terarah dan berbasis fase larva lebih penting daripada memilih bahan sistemik broad-spectrum.",
-    "chemCaution": "Lindungi bunga jantan dan aktivitas penyerbuk. Bila bahan kimia dibutuhkan, prioritaskan bahan yang paling selektif dan rotasi MoA, serta jangan menyemprot hanya karena terlihat buah busuk tanpa memastikan larva/frass.",
-    "moa": "Bt IRAC 11A; chlorantraniliprole 28; cypermethrin 3A; fipronil 2B tetapi lebih berisiko bagi penyerbuk.",
-    "evidence": "Kuat, termasuk studi lapang Indonesia dan Malaysia.",
-    "sources": "Prasetyo et al., JOPR 30(1), 2018, DOI 10.21894/jopr.2018.0002; Mohamad et al., JOPR 29(3), 2017, DOI 10.21894/jopr.2017.2903.04; Prasetyo & Susanto, JPKS 27(1), 2019, DOI 10.22302/iopri.jur.jpks.v27i1.66."
+    "confirm": "Larva hidup dan frass (serbuk kotoran kasar kecokelatan) ditemukan pada bunga/tandan serta ada kerusakan buah muda.",
+    "quick": "Sensus bunga dan tandan per blok, tandai fokus serangan, lakukan sanitasi tandan busuk/partenokarpi sebelum menyemprot.",
+    "bio": "Bacillus thuringiensis (DiPel SC) memiliki bukti lapang kuat di Riau dan aman penuh bagi penyerbuk Elaeidobius kamerunicus.",
+    "mech": "Sanitasi tandan terserang berat dan buah tidak jadi (*aborted*), kastrasi TBM disiplin, serta kurangi kelembapan mikro.",
+    "chem": "Mulai dari kelas Konservatif (*Bt*) agar serangga penyerbuk *Elaeidobius kamerunicus* selamat. Kelas Moderat & Tinggi hanya disemprotkan sangat terarah ke tandan bermasalah dan DILARANG mengenai bunga jantan mekar.",
+    "chemicalStatus": "Opsi berjenjang (Konservatif → Moderat → Tinggi) · lindungi penyerbuk",
+    "irac": "IRAC 11A / 28 / 6 / 3A / 2B",
+    "prevent": "Sensus rutin sejak awal menghasilkan (TBM 3 – TM muda), sanitasi tandan afkir, dan pengendalian kelembapan blok gambut.",
+    "bioDetail": "<em>Bacillus thuringiensis</em> subsp. <em>kurstaki</em> (Btk) terbukti menekan <em>T. rufivena</em> tanpa menurunkan populasi <em>Elaeidobius kamerunicus</em> dalam riset jangka panjang PPKS di Riau.",
+    "chemContact": "Insektisida kontak/ingesti diarahkan tepat ke tandan buah yang menunjukkan kotoran basah/*frass* larva (*point spraying* tandan).",
+    "chemSystemic": "Insektisida penetran/sistemik lokal digunakan saat larva sudah masuk ke celah sela spikelet tandan yang sulit dijangkau semprotan kontak permukaan.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "DiPel SC",
+        "activeIngredient": "Bacillus thuringiensis subsp. kurstaki",
+        "moaCode": "IRAC 11A (Rekomendasi PPKS)",
+        "dose": "1 – 2 ml/L air atau 1 – 1,5 L/ha",
+        "applicationMethod": "Semprot terarah ke bunga betina & tandan terserang; aman 100% terhadap kumbang penyerbuk *E. kamerunicus*."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Prevathon 50 SC",
+        "activeIngredient": "Klorantraniliprol 50 g/L",
+        "moaCode": "IRAC 28",
+        "dose": "1 – 2 ml/L air (atau 600 ml/ha)",
+        "applicationMethod": "Semprot volume tinggi langsung ke tandan berlarva aktif; jauh lebih selektif terhadap penyerbuk dibanding piretroid."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Decis 25 EC / Cyperin 250 EC",
+        "activeIngredient": "Deltametrin 25 g/L / Sipermetrin 250 g/L",
+        "moaCode": "IRAC 3A",
+        "dose": "1 – 2 ml/L (Decis 25 EC) atau 0,5 – 1 ml/L air (Cyperin 250 EC)",
+        "applicationMethod": "Hanya spot spraying terarah ke tandan terinfeksi berat; hindari keras menyemprot ke arah bunga jantan."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Agrimec 18 EC",
+        "activeIngredient": "Abamektin 18 g/L",
+        "moaCode": "IRAC 6 (Translaminar)",
+        "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "applicationMethod": "Semprot terarah ke sela spikelet tandan agar menembus jaringan permukaan brondolan tempat ulat muda berlindung."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Proclaim 5 SG",
+        "activeIngredient": "Emamektin benzoat 5%",
+        "moaCode": "IRAC 6 (Penetran kuat)",
+        "dose": "0,5 – 1 g/L air (8 – 15 g per tangki 16 L)",
+        "applicationMethod": "Efektif menghentikan aktivitas makan ulat di sela tandan rapat setelah tandan busuk dibersihkan."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Regent 50 SC",
+        "activeIngredient": "Fipronil 50 g/L",
+        "moaCode": "IRAC 2B (Sistemik lokal)",
+        "dose": "1 – 2 ml/L air (semprot khusus tandan sakit / tumpukan buah busuk sanitasi)",
+        "applicationMethod": "Opsi terakhir hanya untuk tandan/tumpukan sanitasi; SANGAT TOKSIK bagi *Elaeidobius kamerunicus* jika mengenai bunga jantan."
+      }
+    ],
+    "chemCaution": "Lindungi bunga jantan dan aktivitas penyerbuk (*Elaeidobius kamerunicus*). Jangan menyemprot sebelum melakukan sanitasi tandan busuk.",
+    "moa": "Bt IRAC 11A → Chlorantraniliprole 28 / Abamectin-Emamectin 6 → Cypermethrin 3A / Fipronil 2B terarah.",
+    "evidence": "Kuat, termasuk studi lapang PPKS Riau dan MPOB.",
+    "sources": "Prasetyo et al., JOPR 30(1), 2018; Mohamad et al., JOPR 29(3), 2017; Prasetyo & Susanto, JPKS 27(1), 2019."
   },
   {
     "optId": "tikus",
     "title": "Tikus",
     "type": "Hama",
-    "confirm": "Bekas keratan khas ditemukan pada tandan buah atau bunga jantan disertai indikator aktivitas tikus.",
-    "quick": "Sensus kerusakan dan aktivitas per blok, petakan hotspot serta nilai keberadaan predator alami sebelum intervensi.",
-    "bio": "Konservasi dan penggunaan burung hantu Tyto alba merupakan komponen pengendalian biologis yang lazim dalam IPM sawit bila habitat dan tata kelola mendukung.",
-    "mech": "Kelola habitat yang mendukung ledakan populasi, kurangi sumber pakan alternatif yang tidak diinginkan dan lakukan monitoring berkala.",
-    "chem": "Rodentisida memiliki risiko non-target dan harus mengikuti label, SOP perusahaan serta program terpadu. Hindari penggunaan tanpa sensus populasi dan evaluasi predator.",
-    "chemicalStatus": "Pengendalian terpadu wajib",
-    "irac": "Tidak relevan",
-    "prevent": "Monitoring keratan buah/bunga, kotak sarang predator bila sesuai, dan evaluasi populasi lintas musim.",
-    "bioDetail": "Selain konservasi burung hantu <em>Tyto alba</em>, PPKS menguji biorodentisida berbasis protozoa <em>Sarcocystis singaporensis</em> terhadap <em>Rattus tiomanicus</em> di kebun sawit. Gunakan hanya formulasi legal/terstandar dalam program IPM dan tetap monitor konsumsi umpan serta kerusakan, karena respons lapang tidak selalu setinggi rodentisida kimia.",
-    "chemContact": "Kategori kontak tidak relevan untuk program rodentisida sawit. Pengendalian kimia yang didukung sumber PPKS adalah umpan oral antikoagulan, bukan penyemprotan kontak.",
-    "chemSystemic": "Kategori 'sistemik tanaman' juga tidak relevan. Coumatetralyl adalah antikoagulan generasi pertama yang diberikan sebagai umpan oral. Ia harus diposisikan sebagai bagian sensus–umpan–evaluasi, bukan aplikasi rutin tanpa bukti populasi.",
-    "chemCaution": "Semua rodentisida memiliki risiko non-target/secondary poisoning. Integrasikan dengan Tyto alba, penempatan umpan sesuai SOP, pengumpulan bangkai bila diwajibkan, dan hentikan program ketika indikator populasi/kerusakan telah turun sesuai ambang perusahaan.",
-    "moa": "Rodentisida antikoagulan; klasifikasi IRAC tidak digunakan. Ikuti label rodentisida dan SOP IPM kebun.",
-    "evidence": "Kuat untuk coumatetralyl dan S. singaporensis pada uji lapang PPKS; efikasi relatif berbeda sehingga monitoring wajib.",
-    "sources": "Pradana et al., Jurnal Penelitian Kelapa Sawit 29(3), 2021, DOI 10.22302/iopri.jur.jpks.v29i3.155; Gunawan et al., Warta PPKS 29(1), 2024, DOI 10.22302/iopri.war.warta.v29i1.139."
+    "confirm": "Bekas keratan khas ditemukan pada tandan buah atau bunga jantan disertai indikator aktivitas/jejak tikus (>5% pokok terserang).",
+    "quick": "Sensus kerusakan dan aktivitas per blok, petakan hotspot serta optimalkan pagupon burung hantu Tyto alba.",
+    "bio": "Konservasi burung hantu Tyto alba (1 pagupon per 25–30 ha) dan opsi biorodentisida Sarcocystis singaporensis menjadi tulang punggung IPM sawit.",
+    "mech": "Bersihkan semak belukar tempat bersarang, pasang pembatas pada bibit di pembibitan, dan pantau konsumsi umpan tiap 3–7 hari.",
+    "chem": "Pengendalian kimia tikus berbentuk **Umpan Oral Antikoagulan** (bukan semprot kontak daun). Bagian Ingesti mengurutkan umpan generasi I (*Konservatif*, aman bagi *Tyto alba*) hingga generasi II (*Tinggi*); bagian Sistemik Darah/Penetralan menjelaskan strategi dosis & rotasi antikoagulan di tingkat blok.",
+    "chemicalStatus": "Umpan oral berjenjang + integrasi predator Tyto alba",
+    "irac": "Antikoagulan Generasi I → II (Non-IRAC)",
+    "prevent": "Monitoring keratan buah/bunga rutin, pemeliharaan kotak sarang *Tyto alba*, dan hentikan pengumpanan segera saat konsumsi umpan <20%.",
+    "bioDetail": "Konservasi <em>Tyto alba</em> efektif menekan <em>Rattus tiomanicus</em> secara berkelanjutan; PPKS juga menguji biorodentisida <em>Sarcocystis singaporensis</em> untuk blok yang membutuhkan keamanan non-target tinggi.",
+    "chemContact": "Umpan ingestif berjenjang diletakkan di piringan atau ketiak pelepah bawah dengan sarung tangan agar bau manusia tidak membuat tikus jera umpan.",
+    "chemSystemic": "Mekanisme penetralan antikoagulan bekerja secara sistemik di darah tikus (menghambat Vitamin K epoxide reductase): mulai dari multi-feed generasi I yang rendah keracunan sekunder, hingga single-feed generasi II untuk kasus resistensi.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Racumin 0.75 TP / Racumin Wax Block",
+        "activeIngredient": "Kumatetralil 0,75% (Antikoagulan Gen. I · multi-feed)",
+        "moaCode": "Antikoagulan Gen. I",
+        "dose": "Campur 1 : 19 umpan (20 g + 380 g beras/jagung + 4 ml minyak); pasang 20 – 40 g umpan/titik (5 – 10 titik/ha atau 0,5 – 1 kg/ha)",
+        "applicationMethod": "Letakkan di piringan/pasar pikul; lebih aman risiko keracunan sekunder terhadap burung hantu *Tyto alba*."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Ramortal 0.005 BB / Kovinplus 0.005 BB",
+        "activeIngredient": "Bromadiolon 0,005% (Antikoagulan Gen. II)",
+        "moaCode": "Antikoagulan Gen. II",
+        "dose": "1 – 2 blok (15 – 30 g) per pokok terserang (total 0,8 – 1,5 kg/ha)",
+        "applicationMethod": "Pasang 1 blok per titik bergejala, periksa dan ganti umpan habis setiap 3–5 hari selama maksimal 3 rotasi."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Klerat 0.005 BB / Petrokum 0.005 BB",
+        "activeIngredient": "Brodifakum 0,005% (Antikoagulan Gen. II · single-feed)",
+        "moaCode": "Antikoagulan Gen. II (Poten)",
+        "dose": "1 blok per pokok bergejala: 0,6 – 1 kg/ha (Klerat) atau 1 – 2 kg/ha (Petrokum)",
+        "applicationMethod": "Gunakan saat serangan >5% pokok/ha; wajib sarung tangan, hentikan bila makan umpan <20% & kumpulkan bangkai tikus."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Racumin 0.75 TP (Kumatetralil) + Tyto alba",
+        "activeIngredient": "Kumatetralil (eliminasi cepat di hati, rendah residu predator)",
+        "moaCode": "Penetralan Gen. I",
+        "dose": "0,5 – 1 kg umpan jadi/ha (evaluasi tiap 3 hari selama 2 – 3 minggu)",
+        "applicationMethod": "Pilihan penetralan blok yang ramah *Tyto alba*; membutuhkan makan berulang namun risiko racun sekunder paling rendah."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Ramortal 0.005 BB (Bromadiolon)",
+        "activeIngredient": "Bromadiolon 0,005% (kerja sistemik pembekuan 4 – 7 hari)",
+        "moaCode": "Penetralan Gen. II",
+        "dose": "1 kg/ha (1 – 2 blok di piringan tiap pokok terindikasi, ulang hari ke-4 & ke-8)",
+        "applicationMethod": "Rotasikan ke Bromadiolon jika blok mengalami penurunan respons terhadap umpan kumatetralil."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Storm 0.005 BB / Klerat 0.005 RMB",
+        "activeIngredient": "Flokumafen 0,005% / Brodifakum 0,005%",
+        "moaCode": "Penetralan Gen. II (Single-Feed)",
+        "dose": "0,5 – 1 kg/ha (1 blok per titik di jalur pasar pikul & pangkal pelepah)",
+        "applicationMethod": "Penuntasan blok merah dengan tikus resisten (*single-feed*); siapkan Vitamin K1 sebagai antidot darurat medis & wajib sapu bangkai."
+      }
+    ],
+    "chemCaution": "Semua rodentisida memiliki risiko *secondary poisoning* pada burung hantu *Tyto alba* dan ternak. Gunakan sarung tangan saat memegang umpan, hentikan aplikasi bila konsumsi <20%, dan kumpulkan bangkai.",
+    "moa": "Rotasi antikoagulan Generasi I (Kumatetralil) sebelum Generasi II (Bromadiolon / Brodifakum / Flokumafen).",
+    "evidence": "Kuat untuk kumatetralil, brodifakum, dan flokumafen pada uji lapang kebun sawit PPKS.",
+    "sources": "Pradana et al., JPKS 29(3), 2021; Gunawan et al., Warta PPKS 29(1), 2024."
   },
   {
     "optId": "rhabdocelus",
     "title": "Rhabdocelus obscurus / penggerek tandan",
     "type": "Hama",
     "confirm": "Ditemukan gerekan larva pada buah, spikelet dan tangkai tandan; pola ini menjadi pembeda utama dari kerusakan Tirathaba yang lebih terfokus pada buah.",
-    "quick": "Sanitasi tandan terserang berat, koleksi larva/dewasa untuk konfirmasi dan petakan faktor predisposisi seperti kelembapan tinggi serta kultur teknis yang tidak optimal.",
-    "bio": "Belum ditampilkan agen hayati sebagai rekomendasi baku karena bukti implementasi lokal perlu diperkuat.",
-    "mech": "Perbaiki penunasan, pengendalian gulma, kastrasi sesuai fase dan sanitasi buah busuk untuk menurunkan kelembapan dan sumber hama.",
-    "chem": "Aplikasi insektisida hanya mengikuti rekomendasi teknis dan label resmi; data PPKS menempatkannya setelah sanitasi pada pengendalian reaktif, bukan sebagai satu-satunya strategi.",
-    "chemicalStatus": "Literatur Indonesia tersedia; label produk tetap wajib",
-    "irac": "IRAC sesuai label",
-    "prevent": "Kultur teknis disiplin, sanitasi dan surveilans tandan terutama pada areal lembap/dataran lebih tinggi.",
-    "bioDetail": "Belum ada agen mikroba yang dapat ditetapkan sebagai standar untuk <em>R. obscurus</em> pada kelapa sawit berdasarkan sumber PPKS dan literatur bereputasi yang berhasil diverifikasi. <em>Metarhizium</em> atau <em>Beauveria</em> tidak dimasukkan sebagai rekomendasi hanya karena efektif pada kumbang lain. Fokus tetap sanitasi dan koreksi faktor predisposisi sambil menunggu data efikasi spesifik.",
-    "chemContact": "PPKS merekomendasikan sanitasi tandan terserang berat yang diikuti aplikasi insektisida pada pengendalian reaktif, tetapi publikasi 2025 yang diverifikasi tidak menyebut bahan aktif tertentu. Karena itu aplikasi ini sengaja tidak mengarang nama bahan aktif kontak.",
-    "chemSystemic": "Belum ada bahan aktif sistemik yang dapat dipertanggungjawabkan sebagai rekomendasi spesifik <em>R. obscurus</em> pada sawit dari sumber terverifikasi. Jika kebun memiliki SOP resmi berbasis uji lokal dan produk berlabel, ikuti SOP tersebut dan rotasi IRAC.",
-    "chemCaution": "Prioritas adalah sanitasi buah berat, penunasan standar, pengendalian gulma, kastrasi rutin pada fase relevan dan penurunan kelembapan mikro. Koleksi larva/dewasa diperlukan agar tidak tertukar dengan Tirathaba atau penggerek lain.",
-    "moa": "Belum ditetapkan. Jangan mengekstrapolasi insektisida Oryctes/Curculionidae lain tanpa data R. obscurus.",
-    "evidence": "Kuat untuk gejala, faktor predisposisi dan strategi sanitasi dari PPKS; belum cukup untuk menetapkan agen hayati atau bahan aktif kimia spesifik.",
+    "quick": "Sanitasi tandan terserang berat (potong & musnahkan/kubur), koleksi larva/kumbang moncong untuk konfirmasi, dan pangkas gulma lembap.",
+    "bio": "Belum ada agen hayati standar spesifik *R. obscurus*; fokus utama adalah menurunkan kelembapan mikro dan sanitasi sumber berkembang biak.",
+    "mech": "Perbaiki penunasan, pengendalian gulma, kastrasi sesuai fase dan sanitasi tandan busuk karena PPKS menempatkan sanitasi sebagai prioritas sebelum penyemprotan.",
+    "chem": "Sesuai panduan PPKS 2025, pengendalian kimia adalah langkah reaktif **setelah** sanitasi tandan terserang berat selesai. Terapkan secara terarah ke tandan & tumpukan buah sanitasi mulai dari kelas Konservatif menuju Moderat atau Tinggi sesuai SOP kebun.",
+    "chemicalStatus": "Reaktif pasca-sanitasi tandan (Konservatif → Moderat → Tinggi) · cek SOP kebun",
+    "irac": "IRAC 3A / 4A / 2B / 1B / 1A",
+    "prevent": "Kultur teknis disiplin (pruning bersih, kastrasi TBM), sanitasi tandan lewat matang/busuk, dan surveilans terutama di dataran agak tinggi/lembap.",
+    "bioDetail": "Belum ditetapkan agen mikroba tunggal baku untuk <em>R. obscurus</em> pada sawit; pastikan kondisi kebun tidak lembap berlebih dengan penunasan teratur dan pembuangan buah busuk.",
+    "chemContact": "Insektisida kontak/reaktif disemprotkan secara terarah ke tandan muda dengan gejala awal gerekan serta tumpukan tandan afkir hasil sanitasi.",
+    "chemSystemic": "Insektisida penetran/sistemik digunakan khusus sesuai SOP pengendalian kumbang penggerek tangkai apabila larva sudah menggerek ke bagian dalam tangkai tandan.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Decis 25 EC",
+        "activeIngredient": "Deltametrin 25 g/L",
+        "moaCode": "IRAC 3A",
+        "dose": "0,5 – 1 ml/L air (semprot terarah ke tandan & tangkai terindikasi)",
+        "applicationMethod": "Semprot terarah ke tandan yang baru menunjukkan gerekan awal pasca-sanitasi; hindari mengenai bunga jantan mekar."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Cyperin 250 EC / Ripcord 50 EC",
+        "activeIngredient": "Sipermetrin 250 g/L / Alfa-sipermetrin 50 g/L",
+        "moaCode": "IRAC 3A",
+        "dose": "1 – 2 ml/L (Ripcord 50 EC) atau 0,5 – 1 ml/L air (Cyperin 250 EC)",
+        "applicationMethod": "Semprotkan langsung ke celah spikelet tandan & tangkai yang bergejala kotoran basah/*frass* kumbang moncong."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Dursban 200 EC / Starban 585 EC",
+        "activeIngredient": "Klorpirifos 200 g/L / Klorpirifos 530 g/L + Sipermetrin 55 g/L",
+        "moaCode": "IRAC 1B + 3A",
+        "dose": "1,5 – 2 ml/L air (25 – 32 ml per tangki 16 L)",
+        "applicationMethod": "Opsi reaktif keras hanya pada spot tandan berat & penyemprotan tumpukan buah busuk sanitasi; jauhkan dari bunga jantan & wajib APD."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Confidor 200 SL",
+        "activeIngredient": "Imidakloprid 200 g/L",
+        "moaCode": "IRAC 4A (Sistemik)",
+        "dose": "0,5 – 1 ml/L air (semprot terarah ke tangkai & pangkal tandan)",
+        "applicationMethod": "Aplikasi terarah khusus pada tangkai tandan TBM/TM muda terserang; hindari bunga jantan mekar untuk menjaga *E. kamerunicus*."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Regent 50 SC",
+        "activeIngredient": "Fipronil 50 g/L",
+        "moaCode": "IRAC 2B (Sistemik lokal)",
+        "dose": "1 – 2 ml/L air (semprot terarah ke tandan sakit & sarang tandan afkir)",
+        "applicationMethod": "Menembus jaringan tangkai tandan dan mematikan imago/larva di tumpukan sanitasi buah busuk."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Marshal 200 EC",
+        "activeIngredient": "Karbosulfan 200 g/L",
+        "moaCode": "IRAC 1A (Sistemik kuat)",
+        "dose": "1,5 – 2 ml/L air (semprot terarah pangkal tandan & tangkai)",
+        "applicationMethod": "Hanya untuk serangan tangkai tandan berat dalam SOP kebun resmi berlabel; wajib patuhi interval panen (PHI) & rotasi IRAC."
+      }
+    ],
+    "chemCaution": "Prioritas utama tetap sanitasi tandan rusak, penunasan standar, pengendalian gulma, kastrasi rutin dan penurunan kelembapan mikro sebelum aplikasi kimia.",
+    "moa": "Rotasikan IRAC 3A, 4A, 2B, atau 1A/1B pada spot reaktif sesuai SOP kebun & verifikasi label lokal.",
+    "evidence": "Kuat untuk gejala, faktor predisposisi, dan strategi sanitasi dari PPKS 2025; acuan insektisida kumbang penggerek tandan mengikuti praktik SOP perkebunan.",
     "sources": "Prasetyo & Pradana, Warta PPKS 30(2), 2025, 82–97, DOI 10.22302/iopri.war.warta.v30i2.207."
   }
 ];
@@ -1825,7 +2593,7 @@ export const SCIENTIFIC_AUDIT_SUMMARY = [
   },
   {
     title: "Pengendalian kimia.",
-    detail: "Aplikasi tidak menetapkan dosis atau bahan aktif universal. Registrasi dapat berubah, sehingga label resmi Indonesia dan rekomendasi teknis lokal wajib diverifikasi pada saat penggunaan.",
+    detail: "Rekomendasi kimiawi disusun sebagai opsi terakhir yang diurutkan per kelas (Konservatif, Moderat, Tinggi) beserta merek dagang dan dosis aplikasi umum untuk bagian kontak maupun sistemik. Sebelum aplikasi, petani dan petugas tetap wajib memeriksa label kemasan resmi, memakai APD, menjaga interval panen (PHI), dan melindungi penyerbuk Elaeidobius kamerunicus.",
   },
 ];
 

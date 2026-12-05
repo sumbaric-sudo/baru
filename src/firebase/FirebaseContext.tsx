@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -8,12 +8,28 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
+  BOOTSTRAPPED_ADMIN_EMAILS,
   db,
   googleProvider,
   testConnection,
 } from './firebaseApp';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
+
+export type SwitchAccountResult =
+  | {
+      status: 'switched';
+      uid: string;
+      email: string | null;
+      displayName: string | null;
+    }
+  | {
+      status: 'same_account';
+      uid: string;
+      email: string | null;
+      displayName: string | null;
+    }
+  | { status: 'cancelled' }
+  | { status: 'error'; message: string };
 
 interface FirebaseContextValue {
   user: User | null;
@@ -24,6 +40,7 @@ interface FirebaseContextValue {
   authError: string;
   clearAuthError: () => void;
   signInWithGoogle: () => Promise<void>;
+  switchGoogleAccount: () => Promise<SwitchAccountResult>;
   signOutFirebase: () => Promise<void>;
 }
 
@@ -59,10 +76,13 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [firestoreOnline, setFirestoreOnline] = useState(true);
   const [authError, setAuthError] = useState('');
 
+  const authSeqRef = useRef(0);
+
   useEffect(() => {
     void testConnection().then((ok) => setFirestoreOnline(ok));
 
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      const seq = ++authSeqRef.current;
       setUser(nextUser);
       if (!nextUser) {
         setIsFirebaseAdmin(false);
@@ -71,9 +91,10 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       try {
+        setAuthError('');
         const emailLower = (nextUser.email ?? '').toLowerCase();
         const isBootstrapAdmin =
-          Boolean(nextUser.emailVerified) && emailLower === BOOTSTRAPPED_ADMIN_EMAIL;
+          Boolean(nextUser.emailVerified) && BOOTSTRAPPED_ADMIN_EMAILS.includes(emailLower);
 
         let adminRegistryExists = false;
         try {
@@ -82,20 +103,21 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } catch (err) {
           console.warn('Admin check notice:', err);
         }
+        if (authSeqRef.current !== seq) return;
 
         const resolvedAdmin = isBootstrapAdmin || adminRegistryExists;
         setIsFirebaseAdmin(resolvedAdmin);
 
         // Ensure user profile + isolated private PII doc exist when email is verified
         if (nextUser.emailVerified) {
-          const displayName = (
-            nextUser.displayName ||
-            nextUser.email ||
-            'Petani Sawit'
-          ).slice(0, 120);
+          const displayName =
+            (nextUser.displayName || nextUser.email || 'Petani Sawit')
+              .trim()
+              .slice(0, 120) || 'Petani Sawit';
           const userDocRef = doc(db, 'users', nextUser.uid);
           try {
             const snap = await getDoc(userDocRef);
+            if (authSeqRef.current !== seq) return;
             if (!snap.exists()) {
               await setDoc(userDocRef, {
                 uid: nextUser.uid,
@@ -111,13 +133,17 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               });
             }
           } catch (err) {
+            if (authSeqRef.current !== seq) return;
             handleFirestoreError(err, OperationType.WRITE, `users/${nextUser.uid}`);
           }
+
+          if (authSeqRef.current !== seq) return;
 
           if (nextUser.email) {
             const privateRef = doc(db, 'users', nextUser.uid, 'private', 'info');
             try {
               const pSnap = await getDoc(privateRef);
+              if (authSeqRef.current !== seq) return;
               if (!pSnap.exists()) {
                 await setDoc(privateRef, {
                   uid: nextUser.uid,
@@ -126,6 +152,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 });
               }
             } catch (err) {
+              if (authSeqRef.current !== seq) return;
               handleFirestoreError(
                 err,
                 OperationType.WRITE,
@@ -135,11 +162,14 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         }
       } catch (err) {
+        if (authSeqRef.current !== seq) return;
         setAuthError(
           err instanceof Error ? err.message : 'Gagal menyiapkan profil akun Google Anda.'
         );
       } finally {
-        setAuthReady(true);
+        if (authSeqRef.current === seq) {
+          setAuthReady(true);
+        }
       }
     });
 
@@ -158,8 +188,45 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
+  const switchGoogleAccount = useCallback(async (): Promise<SwitchAccountResult> => {
+    const prevUid = auth.currentUser?.uid ?? null;
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (cred.user.uid === prevUid) {
+        return {
+          status: 'same_account',
+          uid: cred.user.uid,
+          email: cred.user.email,
+          displayName: cred.user.displayName,
+        };
+      }
+      return {
+        status: 'switched',
+        uid: cred.user.uid,
+        email: cred.user.email,
+        displayName: cred.user.displayName,
+      };
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { status: 'cancelled' };
+      }
+      const message = formatAuthErrorMessage(err);
+      setAuthError(message);
+      return { status: 'error', message };
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
   const signOutFirebase = useCallback(async () => {
     setAuthError('');
+    setIsFirebaseAdmin(false);
     await signOut(auth);
   }, []);
 
@@ -178,6 +245,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         authError,
         clearAuthError,
         signInWithGoogle,
+        switchGoogleAccount,
         signOutFirebase,
       }}
     >

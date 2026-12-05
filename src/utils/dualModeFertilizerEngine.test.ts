@@ -403,6 +403,36 @@ test('NPK 12.12.17.2 + TE naming, NPK 15.10.12 across all stages, and NPK 13.8.2
   assert.equal(pakarTbmFallback.compoundFormulaUsed, 'STANDARD_PPKS');
 });
 
+test('Smallholder plot area 0.05 ha respects 0.01 ha lower bound in Simple and Expert plans', () => {
+  const simpleSmall = calculateSimplePpksPlan({
+    stage: 'TM_9_15',
+    soilKind: 'mineral',
+    topography: 'datar',
+    scheme: 'tunggal',
+    areaHa: 0.05,
+    sph: 136,
+  });
+  assert.equal(simpleSmall.totalPalms, 7);
+
+  const expertSmall = calculateExpertPrecisionPlan({
+    phase: 'TM_DEWASA',
+    landClass: 'S2',
+    slopeKind: 'datar_lt8',
+    seedStatus: 'certified',
+    jangkosActive: false,
+    lsuProActive: false,
+    lsuNStatus: 'normal',
+    lsuKStatus: 'normal',
+    phosphateSource: 'RP',
+    scheme: 'tunggal',
+    areaHa: 0.05,
+    sph: 136,
+    evidenceChecklistIds: [],
+  });
+  assert.equal(expertSmall.totalPalms, 7);
+});
+
 function tm915_10_12_target(plan: ReturnType<typeof calculateSimplePpksPlan>) {
   return plan.nutrientBalance?.target.P2O5;
 }
+

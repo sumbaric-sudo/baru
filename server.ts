@@ -255,6 +255,10 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(__dirname, 'dist');
   const http = await import('node:http');
@@ -280,10 +284,19 @@ async function startServer() {
             next();
             return;
           }
-          const patchedCode = result.code.replace(
-            /transport\.connect\(createHMRHandler\(handleMessage\)\);?/g,
-            '/* HMR WebSocket disabled via DISABLE_HMR=true */'
-          );
+          const patchedCode = result.code
+            .replace(
+              /transport\.connect\(createHMRHandler\(handleMessage\)\);?/g,
+              '/* HMR WebSocket disabled via DISABLE_HMR=true */'
+            )
+            .replace(
+              /else\s+throw new SendBeforeConnectError\("send was called before connect"\);?/g,
+              'else return; /* HMR WebSocket disabled via DISABLE_HMR=true */'
+            )
+            .replace(
+              /else\s+throw new SendBeforeConnectError\("invoke was called before connect"\);?/g,
+              'else return undefined; /* HMR WebSocket disabled via DISABLE_HMR=true */'
+            );
           res.status(200).type('application/javascript').send(patchedCode);
         } catch (err) {
           next(err);
@@ -293,8 +306,23 @@ async function startServer() {
 
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            base === 'manifest.webmanifest' ||
+            base === 'index.html'
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.use((_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

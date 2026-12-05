@@ -131,7 +131,7 @@ export const DokterSawitView: React.FC<DokterSawitViewProps> = ({
       </div>
 
       {/* Integrated Block Field Log History (from App Store) */}
-      <section className="bg-white rounded-2xl border-[1.5px] border-[#CBD5E1] overflow-hidden">
+      <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
           <h2 className="text-base font-extrabold text-[#0F172A]">
             Riwayat Field Log Blok — {block.block_name}
