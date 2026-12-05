@@ -1,0 +1,448 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'febri.whae29@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['farmer', 'researcher']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRegistry(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLabCorrection(lab) {
+      return lab is map
+        && lab.keys().hasOnly(['lsuNPercent', 'lsuPPercent', 'lsuKPercent', 'lsuMgPercent', 'ssuPh'])
+        && (!('lsuNPercent' in lab) || lab.lsuNPercent == null || (lab.lsuNPercent is number && lab.lsuNPercent >= 0 && lab.lsuNPercent <= 10))
+        && (!('lsuPPercent' in lab) || lab.lsuPPercent == null || (lab.lsuPPercent is number && lab.lsuPPercent >= 0 && lab.lsuPPercent <= 5))
+        && (!('lsuKPercent' in lab) || lab.lsuKPercent == null || (lab.lsuKPercent is number && lab.lsuKPercent >= 0 && lab.lsuKPercent <= 10))
+        && (!('lsuMgPercent' in lab) || lab.lsuMgPercent == null || (lab.lsuMgPercent is number && lab.lsuMgPercent >= 0 && lab.lsuMgPercent <= 5))
+        && (!('ssuPh' in lab) || lab.ssuPh == null || (lab.ssuPh is number && lab.ssuPh >= 0 && lab.ssuPh <= 14));
+    }
+
+    function isValidBlock(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'farmer_name', 'village_name', 'farmer_group_code',
+          'treatment_cohort', 'block_name', 'area_ha', 'planting_year', 'total_palms',
+          'soil_type', 'topography', 'seed_status', 'created_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'farmer_name', 'village_name', 'farmer_group_code',
+          'treatment_cohort', 'block_name', 'area_ha', 'planting_year', 'total_palms',
+          'soil_type', 'topography', 'seed_status', 'center_lat', 'center_lng',
+          'lab_correction', 'created_at', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.farmer_name is string && data.farmer_name.size() >= 1 && data.farmer_name.size() <= 120
+        && data.village_name is string && data.village_name.size() >= 1 && data.village_name.size() <= 120
+        && data.farmer_group_code is string && data.farmer_group_code.size() >= 1 && data.farmer_group_code.size() <= 64
+        && data.treatment_cohort in ['PERLAKUAN_PMH_UTAMA', 'DEMPLOT_PENDAMPINGAN', 'BLOK_KONTROL_SWADAYA']
+        && data.block_name is string && data.block_name.size() >= 1 && data.block_name.size() <= 120
+        && data.area_ha is number && data.area_ha > 0 && data.area_ha <= 10000
+        && data.planting_year is number && data.planting_year >= 1970 && data.planting_year <= 2100
+        && data.total_palms is number && data.total_palms > 0 && data.total_palms <= 1000000
+        && data.soil_type in ['mineral_fertile', 'pmk', 'sandy', 'peat']
+        && data.topography in ['flat', 'undulating', 'hilly']
+        && data.seed_status in ['certified', 'non_certified']
+        && (!('center_lat' in data) || data.center_lat == null || (data.center_lat is number && data.center_lat >= -90 && data.center_lat <= 90))
+        && (!('center_lng' in data) || data.center_lng == null || (data.center_lng is number && data.center_lng >= -180 && data.center_lng <= 180))
+        && (!('lab_correction' in data) || data.lab_correction == null || isValidLabCorrection(data.lab_correction))
+        && isValidDateStr(data.created_at)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHarvest(data) {
+      return data.keys().hasAll([
+          'id', 'block_id', 'ownerUid', 'date', 'bunches_count',
+          'total_weight_kg', 'price_per_kg_idr', 'bjr', 'gross_revenue_idr', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'block_id', 'ownerUid', 'date', 'bunches_count',
+          'total_weight_kg', 'price_per_kg_idr', 'bjr', 'rotation_days',
+          'gross_revenue_idr', 'notes', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.block_id)
+        && isValidId(data.ownerUid)
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && isValidDateStr(data.date)
+        && data.bunches_count is number && data.bunches_count > 0 && data.bunches_count <= 1000000
+        && data.total_weight_kg is number && data.total_weight_kg > 0 && data.total_weight_kg <= 10000000
+        && data.price_per_kg_idr is number && data.price_per_kg_idr > 0 && data.price_per_kg_idr <= 1000000
+        && data.bjr is number && data.bjr >= 0 && data.bjr <= 200
+        && (!('rotation_days' in data) || data.rotation_days == null || (data.rotation_days is number && data.rotation_days >= 0 && data.rotation_days <= 3650))
+        && data.gross_revenue_idr is number && data.gross_revenue_idr >= 0
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFertilization(data) {
+      return data.keys().hasAll([
+          'id', 'block_id', 'ownerUid', 'date', 'fertilizer_type', 'total_kg',
+          'sacks_used', 'fertilizer_cost_idr', 'labor_cost_idr', 'split_phase',
+          'risk_override_confirmed', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'block_id', 'ownerUid', 'date', 'fertilizer_type', 'total_kg',
+          'sacks_used', 'fertilizer_cost_idr', 'labor_cost_idr', 'split_phase',
+          'risk_override_confirmed', 'notes', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.block_id)
+        && isValidId(data.ownerUid)
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && isValidDateStr(data.date)
+        && data.fertilizer_type in ['UREA', 'ZA', 'RP', 'SP36', 'MOP', 'DOLOMIT', 'BORAT', 'NPK_13_6_27_4', 'NPK_15_15_6_4']
+        && data.total_kg is number && data.total_kg > 0 && data.total_kg <= 1000000
+        && data.sacks_used is number && data.sacks_used > 0 && data.sacks_used <= 100000
+        && data.fertilizer_cost_idr is number && data.fertilizer_cost_idr >= 0
+        && data.labor_cost_idr is number && data.labor_cost_idr >= 0
+        && data.split_phase is string && data.split_phase.size() >= 1 && data.split_phase.size() <= 100
+        && data.risk_override_confirmed is bool
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCashbookEntry(data) {
+      return data.keys().hasAll([
+          'id', 'block_id', 'ownerUid', 'date', 'type', 'category',
+          'description', 'amount_idr', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'block_id', 'ownerUid', 'date', 'type', 'category',
+          'description', 'amount_idr', 'linked_ref_id', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.block_id)
+        && isValidId(data.ownerUid)
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && isValidDateStr(data.date)
+        && data.type in ['income', 'expense']
+        && data.category in ['harvest', 'fertilizer', 'fertilizer_labor', 'pesticide', 'harvest_labor', 'maintenance', 'transport']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
+        && data.amount_idr is number && data.amount_idr >= 0
+        && (!('linked_ref_id' in data) || data.linked_ref_id == null || isValidId(data.linked_ref_id))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDiagnostic(data) {
+      return data.keys().hasAll([
+          'id', 'block_id', 'ownerUid', 'date', 'zone', 'symptom', 'spread_pattern',
+          'has_gps_photo', 'has_fertilizer_history_12m', 'differential_checks_verified',
+          'evidence_score', 'gate_tier', 'recheck_date', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'block_id', 'ownerUid', 'date', 'zone', 'symptom', 'spread_pattern',
+          'has_gps_photo', 'photo_coords', 'has_fertilizer_history_12m',
+          'differential_checks_verified', 'evidence_score', 'gate_tier', 'recheck_date',
+          'notes', 'source_module', 'condition_code', 'condition_title', 'severity_level', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.block_id)
+        && isValidId(data.ownerUid)
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && isValidDateStr(data.date)
+        && data.zone in ['lower_old_fronds', 'middle_fronds', 'spear_young_fronds', 'trunk_base_roots']
+        && data.symptom in ['k_deficiency_orange_spots', 'mg_deficiency_ochre_yellow', 'b_deficiency_hook_leaf', 'oryctes_v_cut', 'ganoderma_bsr', 'nettle_caterpillar_ulat_api']
+        && data.spread_pattern in ['single_random', 'clustered', 'uniform']
+        && data.has_gps_photo is bool
+        && (!('photo_coords' in data) || data.photo_coords == null || (data.photo_coords is string && data.photo_coords.size() <= 64))
+        && data.has_fertilizer_history_12m is bool
+        && data.differential_checks_verified is list
+        && data.differential_checks_verified.size() <= 10
+        && (data.differential_checks_verified.size() == 0 || (data.differential_checks_verified[0] is string && data.differential_checks_verified[0].size() <= 100))
+        && data.evidence_score is number && data.evidence_score >= 0 && data.evidence_score <= 100
+        && data.gate_tier in ['LOCKED_SAFE_MODE', 'PROVISIONAL_HYPOTHESIS', 'VERIFIED_FIELD_SCREENING']
+        && isValidDateStr(data.recheck_date)
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 1000))
+        && (!('source_module' in data) || data.source_module == null || data.source_module in ['hara', 'hama'])
+        && (!('condition_code' in data) || data.condition_code == null || (data.condition_code is string && data.condition_code.size() <= 64))
+        && (!('condition_title' in data) || data.condition_title == null || (data.condition_title is string && data.condition_title.size() <= 160))
+        && (!('severity_level' in data) || data.severity_level == null || data.severity_level in ['critical', 'moderate'])
+        && data.createdAt is timestamp;
+    }
+
+    function isBlockOwnerOrAdmin(blockId) {
+      return isSignedIn() && (
+        isAdmin() ||
+        get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid == request.auth.uid
+      );
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ((isOwner(userId) && incoming().role == 'farmer') || isAdmin());
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && (isOwner(userId) || isAdmin())
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == userId
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && (isOwner(userId) || isAdmin())
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminRegistry(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /blocks/{blockId} {
+      allow get: if isValidId(blockId) && (
+        (isSignedIn() && existing().ownerUid == request.auth.uid) || isAdmin()
+      );
+      allow list: if (isSignedIn() && existing().ownerUid == request.auth.uid) || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(blockId)
+        && isValidBlock(incoming())
+        && incoming().id == blockId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(blockId)
+        && isValidBlock(incoming())
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().created_at == existing().created_at
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'farmer_name', 'village_name', 'farmer_group_code', 'treatment_cohort',
+            'block_name', 'area_ha', 'planting_year', 'total_palms', 'soil_type',
+            'topography', 'seed_status', 'center_lat', 'center_lng', 'lab_correction', 'updatedAt'
+          ])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'farmer_name', 'village_name', 'farmer_group_code', 'treatment_cohort',
+            'block_name', 'area_ha', 'planting_year', 'total_palms', 'soil_type',
+            'topography', 'seed_status', 'center_lat', 'center_lng', 'lab_correction', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(blockId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      match /harvests/{harvestId} {
+        allow get: if isValidId(blockId) && isValidId(harvestId) && isBlockOwnerOrAdmin(blockId);
+        allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
+        allow create: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(harvestId)
+          && isValidHarvest(incoming())
+          && incoming().id == harvestId
+          && incoming().block_id == blockId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/blocks/$(blockId))
+          && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
+          && isBlockOwnerOrAdmin(blockId);
+        allow update: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(harvestId)
+          && isValidHarvest(incoming())
+          && isBlockOwnerOrAdmin(blockId)
+          && incoming().id == existing().id
+          && incoming().block_id == existing().block_id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['notes']);
+        allow delete: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(harvestId)
+          && isBlockOwnerOrAdmin(blockId);
+      }
+
+      match /fertilizations/{fertId} {
+        allow get: if isValidId(blockId) && isValidId(fertId) && isBlockOwnerOrAdmin(blockId);
+        allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
+        allow create: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(fertId)
+          && isValidFertilization(incoming())
+          && incoming().id == fertId
+          && incoming().block_id == blockId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/blocks/$(blockId))
+          && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
+          && isBlockOwnerOrAdmin(blockId);
+        allow update: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(fertId)
+          && isValidFertilization(incoming())
+          && isBlockOwnerOrAdmin(blockId)
+          && incoming().id == existing().id
+          && incoming().block_id == existing().block_id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['notes']);
+        allow delete: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(fertId)
+          && isBlockOwnerOrAdmin(blockId);
+      }
+
+      match /cashbook/{entryId} {
+        allow get: if isValidId(blockId) && isValidId(entryId) && isBlockOwnerOrAdmin(blockId);
+        allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
+        allow create: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(entryId)
+          && isValidCashbookEntry(incoming())
+          && incoming().id == entryId
+          && incoming().block_id == blockId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/blocks/$(blockId))
+          && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
+          && isBlockOwnerOrAdmin(blockId);
+        allow update: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(entryId)
+          && isValidCashbookEntry(incoming())
+          && isBlockOwnerOrAdmin(blockId)
+          && incoming().id == existing().id
+          && incoming().block_id == existing().block_id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['description']);
+        allow delete: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(entryId)
+          && isBlockOwnerOrAdmin(blockId);
+      }
+
+      match /diagnostics/{diagId} {
+        allow get: if isValidId(blockId) && isValidId(diagId) && isBlockOwnerOrAdmin(blockId);
+        allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
+        allow create: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(diagId)
+          && isValidDiagnostic(incoming())
+          && incoming().id == diagId
+          && incoming().block_id == blockId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/blocks/$(blockId))
+          && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
+          && isBlockOwnerOrAdmin(blockId);
+        allow update: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(diagId)
+          && isValidDiagnostic(incoming())
+          && isBlockOwnerOrAdmin(blockId)
+          && incoming().id == existing().id
+          && incoming().block_id == existing().block_id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['notes']);
+        allow delete: if isVerifiedUser()
+          && isValidId(blockId)
+          && isValidId(diagId)
+          && isBlockOwnerOrAdmin(blockId);
+      }
+    }
+  }
+}

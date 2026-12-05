@@ -1,0 +1,585 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly scoped farmer or researcher profile metadata without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["farmer", "researcher"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for user email address.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Registry of verified researcher/owner administrators.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "BlockProfile": {
+      "title": "BlockProfile",
+      "description": "Oil palm plantation block profile owned by a farmer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "farmer_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "village_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "farmer_group_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "treatment_cohort": {
+          "type": "string",
+          "enum": [
+            "PERLAKUAN_PMH_UTAMA",
+            "DEMPLOT_PENDAMPINGAN",
+            "BLOK_KONTROL_SWADAYA"
+          ]
+        },
+        "block_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "area_ha": {
+          "type": "number"
+        },
+        "planting_year": {
+          "type": "number"
+        },
+        "total_palms": {
+          "type": "number"
+        },
+        "soil_type": {
+          "type": "string",
+          "enum": ["mineral_fertile", "pmk", "sandy", "peat"]
+        },
+        "topography": {
+          "type": "string",
+          "enum": ["flat", "undulating", "hilly"]
+        },
+        "seed_status": {
+          "type": "string",
+          "enum": ["certified", "non_certified"]
+        },
+        "center_lat": {
+          "type": "number"
+        },
+        "center_lng": {
+          "type": "number"
+        },
+        "lab_correction": {
+          "type": "object"
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "farmer_name",
+        "village_name",
+        "farmer_group_code",
+        "treatment_cohort",
+        "block_name",
+        "area_ha",
+        "planting_year",
+        "total_palms",
+        "soil_type",
+        "topography",
+        "seed_status",
+        "created_at",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HarvestLog": {
+      "title": "HarvestLog",
+      "description": "Harvest log record under a plantation block.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "bunches_count": {
+          "type": "number"
+        },
+        "total_weight_kg": {
+          "type": "number"
+        },
+        "price_per_kg_idr": {
+          "type": "number"
+        },
+        "bjr": {
+          "type": "number"
+        },
+        "rotation_days": {
+          "type": "number"
+        },
+        "gross_revenue_idr": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "block_id",
+        "ownerUid",
+        "date",
+        "bunches_count",
+        "total_weight_kg",
+        "price_per_kg_idr",
+        "bjr",
+        "gross_revenue_idr",
+        "createdAt"
+      ]
+    },
+    "FertilizationLog": {
+      "title": "FertilizationLog",
+      "description": "Fertilization realization log under a plantation block.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "fertilizer_type": {
+          "type": "string",
+          "enum": [
+            "UREA",
+            "ZA",
+            "RP",
+            "SP36",
+            "MOP",
+            "DOLOMIT",
+            "BORAT",
+            "NPK_13_6_27_4",
+            "NPK_15_15_6_4"
+          ]
+        },
+        "total_kg": {
+          "type": "number"
+        },
+        "sacks_used": {
+          "type": "number"
+        },
+        "fertilizer_cost_idr": {
+          "type": "number"
+        },
+        "labor_cost_idr": {
+          "type": "number"
+        },
+        "split_phase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "risk_override_confirmed": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "block_id",
+        "ownerUid",
+        "date",
+        "fertilizer_type",
+        "total_kg",
+        "sacks_used",
+        "fertilizer_cost_idr",
+        "labor_cost_idr",
+        "split_phase",
+        "risk_override_confirmed",
+        "createdAt"
+      ]
+    },
+    "CashbookEntry": {
+      "title": "CashbookEntry",
+      "description": "Cashbook income/expense ledger entry under a plantation block.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["income", "expense"]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "harvest",
+            "fertilizer",
+            "fertilizer_labor",
+            "pesticide",
+            "harvest_labor",
+            "maintenance",
+            "transport"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "amount_idr": {
+          "type": "number"
+        },
+        "linked_ref_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "block_id",
+        "ownerUid",
+        "date",
+        "type",
+        "category",
+        "description",
+        "amount_idr",
+        "createdAt"
+      ]
+    },
+    "DiagnosticReport": {
+      "title": "DiagnosticReport",
+      "description": "Dokter Sawit field screening report under a plantation block.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "zone": {
+          "type": "string",
+          "enum": [
+            "lower_old_fronds",
+            "middle_fronds",
+            "spear_young_fronds",
+            "trunk_base_roots"
+          ]
+        },
+        "symptom": {
+          "type": "string",
+          "enum": [
+            "k_deficiency_orange_spots",
+            "mg_deficiency_ochre_yellow",
+            "b_deficiency_hook_leaf",
+            "oryctes_v_cut",
+            "ganoderma_bsr",
+            "nettle_caterpillar_ulat_api"
+          ]
+        },
+        "spread_pattern": {
+          "type": "string",
+          "enum": ["single_random", "clustered", "uniform"]
+        },
+        "has_gps_photo": {
+          "type": "boolean"
+        },
+        "photo_coords": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "has_fertilizer_history_12m": {
+          "type": "boolean"
+        },
+        "differential_checks_verified": {
+          "type": "array"
+        },
+        "evidence_score": {
+          "type": "number"
+        },
+        "gate_tier": {
+          "type": "string",
+          "enum": [
+            "LOCKED_SAFE_MODE",
+            "PROVISIONAL_HYPOTHESIS",
+            "VERIFIED_FIELD_SCREENING"
+          ]
+        },
+        "recheck_date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "source_module": {
+          "type": "string",
+          "enum": ["hara", "hama"]
+        },
+        "condition_code": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "condition_title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "severity_level": {
+          "type": "string",
+          "enum": ["critical", "moderate"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "block_id",
+        "ownerUid",
+        "date",
+        "zone",
+        "symptom",
+        "spread_pattern",
+        "has_gps_photo",
+        "has_fertilizer_history_12m",
+        "differential_checks_verified",
+        "evidence_score",
+        "gate_tier",
+        "recheck_date",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document (no PII) strictly owned by userId."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII (email) document owned by userId."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Verified researcher/owner administrator registry."
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockProfile" },
+      "description": "Oil palm plantation block profiles isolated per ownerUid."
+    },
+    "/blocks/{blockId}/harvests/{harvestId}": {
+      "schema": { "$ref": "#/entities/HarvestLog" },
+      "description": "Harvest logs belonging to a block."
+    },
+    "/blocks/{blockId}/fertilizations/{fertId}": {
+      "schema": { "$ref": "#/entities/FertilizationLog" },
+      "description": "Fertilization records belonging to a block."
+    },
+    "/blocks/{blockId}/cashbook/{entryId}": {
+      "schema": { "$ref": "#/entities/CashbookEntry" },
+      "description": "Structured cashbook ledger entries belonging to a block."
+    },
+    "/blocks/{blockId}/diagnostics/{diagId}": {
+      "schema": { "$ref": "#/entities/DiagnosticReport" },
+      "description": "Dokter Sawit field screening reports belonging to a block."
+    }
+  }
+}
