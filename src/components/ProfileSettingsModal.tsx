@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   CloudRain,
   Compass,
+  HardDriveDownload,
+  HardDriveUpload,
   Loader2,
   LogOut,
   MapPin,
@@ -12,6 +14,7 @@ import {
   ShieldCheck,
   Sprout,
   Sun,
+  Trash2,
   User,
   X,
 } from 'lucide-react';
@@ -27,8 +30,17 @@ import type {
   WeatherWindowStatus,
 } from '../types/agronomy';
 import { GardenLocationPicker } from './GardenLocationPicker';
+import { IdentityPresetChips } from './IdentityPresetChips';
 import { PWAInstallButton } from './PWAInstallButton';
+import {
+  PRESET_FARMER_GROUP_OPTIONS,
+  PRESET_VILLAGE_OPTIONS,
+} from '../utils/approvalUtils';
 import { parseLocaleNumber, round2 } from '../utils/formHelpers';
+import {
+  analyzeOpenMeteoDailySeries,
+  classifyWeatherForecast,
+} from '../utils/weatherEngine';
 
 interface ProfileSettingsModalProps {
   isOpen: boolean;
@@ -56,15 +68,12 @@ interface ProfileSettingsModalProps {
   onSyncNow: () => void;
   onSwitchAccount: () => void;
   onSignOutAccount: () => void;
+  onDownloadLocalBackup?: () => void;
+  onOpenRestoreBackup?: () => void;
+  onDeleteBlock?: (blockId: string) => void;
 }
 
 type ModalTab = 'garden' | 'account_weather';
-
-function classifyWeather(rainfall7d: number, dryDays: number): WeatherWindowStatus {
-  if (rainfall7d > 120) return 'DELAY_HEAVY_RAIN';
-  if (dryDays >= 10 || (dryDays >= 7 && rainfall7d < 15)) return 'DELAY_DROUGHT';
-  return 'OPTIMAL';
-}
 
 export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   isOpen,
@@ -87,9 +96,13 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   onSyncNow,
   onSwitchAccount,
   onSignOutAccount,
+  onDownloadLocalBackup,
+  onOpenRestoreBackup,
+  onDeleteBlock,
 }) => {
   const [tab, setTab] = useState<ModalTab>('garden');
   const [editBlockId, setEditBlockId] = useState<string>(activeBlockId || blocks[0]?.id || '');
+  const [confirmDeleteBlockId, setConfirmDeleteBlockId] = useState<string | null>(null);
 
   // Garden profile form fields
   const [farmerName, setFarmerName] = useState('');
@@ -107,6 +120,8 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   const [formError, setFormError] = useState('');
 
   // Location & weather re-detection state
+  const [weatherCoords, setWeatherCoords] = useState<UserCoordinates | null>(userCoords);
+  const [syncWeatherCoordsToBlock, setSyncWeatherCoordsToBlock] = useState(true);
   const [detectingLoc, setDetectingLoc] = useState(false);
   const [locNotice, setLocNotice] = useState('');
   const [locError, setLocError] = useState('');
@@ -114,19 +129,48 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   const selectedBlock = blocks.find((b) => b.id === editBlockId) ?? blocks[0];
   const wasOpenRef = React.useRef(false);
   const populatedBlockIdRef = React.useRef<string>('');
+  const isMountedRef = React.useRef(true);
+  const isOpenRef = React.useRef(isOpen);
+  isOpenRef.current = isOpen;
+  const weatherAbortRef = React.useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      weatherAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      weatherAbortRef.current?.abort();
+      weatherAbortRef.current = null;
+      setDetectingLoc(false);
+    }
+  }, [isOpen]);
 
   // Sync active block ONLY when modal opens (closed -> open transition)
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       setTab('garden');
-      setEditBlockId(activeBlockId || blocks[0]?.id || '');
+      const targetId = activeBlockId || blocks[0]?.id || '';
+      setEditBlockId(targetId);
+      const targetBlk = blocks.find((b) => b.id === targetId) ?? blocks[0];
+      const fallbackBlockCoords =
+        targetBlk && targetBlk.center_lat !== null && targetBlk.center_lng !== null
+          ? { lat: targetBlk.center_lat, lng: targetBlk.center_lng }
+          : null;
+      setWeatherCoords(userCoords ?? fallbackBlockCoords);
+      setDetectingLoc(false);
       setFormError('');
       setLocError('');
       setLocNotice('');
+      setConfirmDeleteBlockId(null);
       populatedBlockIdRef.current = '';
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, activeBlockId, blocks]);
+  }, [isOpen, activeBlockId, blocks, userCoords]);
 
   // Populate form fields on open or when switching selected block inside the modal
   useEffect(() => {
@@ -226,61 +270,123 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
     onClose();
   };
 
+  const applyCoordsAndFetchWeather = async (
+    targetCoords: UserCoordinates,
+    alsoSyncBlock: boolean
+  ) => {
+    setLocError('');
+    setLocNotice('');
+    setDetectingLoc(true);
+    const lat = Number(targetCoords.lat.toFixed(5));
+    const lng = Number(targetCoords.lng.toFixed(5));
+    const resolvedCoords = { lat, lng };
+    setWeatherCoords(resolvedCoords);
+
+    weatherAbortRef.current?.abort();
+    const controller = new AbortController();
+    weatherAbortRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
+
+    try {
+      const url = `/api/weather?lat=${encodeURIComponent(lat.toFixed(5))}&lng=${encodeURIComponent(lng.toFixed(5))}`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) throw new Error('Gagal membaca curah hujan lokal');
+      const data = (await res.json()) as {
+        times?: string[];
+        precipitation_sum?: Array<number | null>;
+        precipitation_probability_max?: Array<number | null>;
+      };
+      if (!isMountedRef.current || !isOpenRef.current) return;
+      const summary = analyzeOpenMeteoDailySeries(
+        Array.isArray(data.times) ? data.times : [],
+        Array.isArray(data.precipitation_sum) ? data.precipitation_sum : [],
+        Array.isArray(data.precipitation_probability_max)
+          ? data.precipitation_probability_max
+          : []
+      );
+      const rainfall7d = Math.round(summary.rainfallPast7dMm);
+      const dryDays = summary.dryDaysConsecutive;
+      const status = classifyWeatherForecast(summary).status;
+      onUpdateWeather(status, rainfall7d, dryDays, resolvedCoords);
+      if (alsoSyncBlock && selectedBlock) {
+        setCoords(resolvedCoords);
+        onSaveBlockProfile(selectedBlock.id, {
+          farmer_name: selectedBlock.farmer_name,
+          village_name: selectedBlock.village_name,
+          farmer_group_code: selectedBlock.farmer_group_code,
+          treatment_cohort: selectedBlock.treatment_cohort,
+          block_name: selectedBlock.block_name,
+          area_ha: selectedBlock.area_ha,
+          planting_year: selectedBlock.planting_year,
+          total_palms: selectedBlock.total_palms,
+          soil_type: selectedBlock.soil_type,
+          topography: selectedBlock.topography,
+          seed_status: selectedBlock.seed_status,
+          center_lat: resolvedCoords.lat,
+          center_lng: resolvedCoords.lng,
+        });
+      }
+      setLocNotice(
+        `Lokasi${alsoSyncBlock && selectedBlock ? ` (${selectedBlock.block_name})` : ''} & cuaca diperbarui (${lat.toFixed(4)}, ${lng.toFixed(4)}) · Curah hujan 7 hari: ${rainfall7d} mm.`
+      );
+    } catch {
+      if (!isMountedRef.current || !isOpenRef.current) return;
+      onUpdateWeather('UNKNOWN', 0, 0, resolvedCoords);
+      if (alsoSyncBlock && selectedBlock) {
+        setCoords(resolvedCoords);
+        onSaveBlockProfile(selectedBlock.id, {
+          farmer_name: selectedBlock.farmer_name,
+          village_name: selectedBlock.village_name,
+          farmer_group_code: selectedBlock.farmer_group_code,
+          treatment_cohort: selectedBlock.treatment_cohort,
+          block_name: selectedBlock.block_name,
+          area_ha: selectedBlock.area_ha,
+          planting_year: selectedBlock.planting_year,
+          total_palms: selectedBlock.total_palms,
+          soil_type: selectedBlock.soil_type,
+          topography: selectedBlock.topography,
+          seed_status: selectedBlock.seed_status,
+          center_lat: resolvedCoords.lat,
+          center_lng: resolvedCoords.lng,
+        });
+      }
+      setLocError(
+        `Koordinat lokasi disimpan (${lat.toFixed(4)}, ${lng.toFixed(4)}), tetapi data cuaca gagal diambil (offline/timeout). Status disetel Belum Terverifikasi — pilih kondisi cuaca lapangan secara manual di bawah.`
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (weatherAbortRef.current === controller) {
+        weatherAbortRef.current = null;
+      }
+      if (isMountedRef.current) {
+        setDetectingLoc(false);
+      }
+    }
+  };
+
   const handleRedetectWeather = () => {
     setLocError('');
     setLocNotice('');
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setLocError(
-        'Browser Anda tidak mendukung GPS otomatis. Gunakan tombol kondisi cuaca manual di bawah.'
+        'Browser Anda tidak mendukung GPS otomatis. Silakan pilih di Peta Google Maps atau masukkan koordinat kebun/lahan di bawah.'
       );
       return;
     }
 
     setDetectingLoc(true);
     navigator.geolocation.getCurrentPosition(
-      async (position) => {
+      (position) => {
+        if (!isMountedRef.current || !isOpenRef.current) return;
         const lat = Number(position.coords.latitude.toFixed(5));
         const lng = Number(position.coords.longitude.toFixed(5));
-        const resolvedCoords = { lat, lng };
-
-        try {
-          const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=precipitation_sum&past_days=7&forecast_days=1&timezone=auto`;
-          const res = await fetch(url);
-          if (!res.ok) throw new Error('Gagal membaca curah hujan lokal');
-          const data = (await res.json()) as {
-            daily?: { precipitation_sum?: Array<number | null> };
-          };
-          const rawSums = data.daily?.precipitation_sum ?? [];
-          const past7 = rawSums.slice(0, 7).map((v) => (typeof v === 'number' ? v : 0));
-          const rainfall7d = Math.round(past7.reduce((sum, v) => sum + v, 0));
-
-          let dryDays = 0;
-          for (let i = past7.length - 1; i >= 0; i--) {
-            if (past7[i] < 1) {
-              dryDays++;
-            } else {
-              break;
-            }
-          }
-
-          const status = classifyWeather(rainfall7d, dryDays);
-          onUpdateWeather(status, rainfall7d, dryDays, resolvedCoords);
-          setLocNotice(
-            `Lokasi & cuaca diperbarui (${lat.toFixed(4)}, ${lng.toFixed(4)}) · Curah hujan 7 hari: ${rainfall7d} mm.`
-          );
-        } catch {
-          onUpdateWeather('OPTIMAL', 54, 2, resolvedCoords);
-          setLocNotice(
-            `Koordinat GPS diperbarui (${lat.toFixed(4)}, ${lng.toFixed(4)}) dengan estimasi cuaca optimal.`
-          );
-        } finally {
-          setDetectingLoc(false);
-        }
+        void applyCoordsAndFetchWeather({ lat, lng }, syncWeatherCoordsToBlock);
       },
       () => {
+        if (!isMountedRef.current || !isOpenRef.current) return;
         setDetectingLoc(false);
         setLocError(
-          'Izin GPS ditolak atau tidak tersedia. Silakan pilih kondisi cuaca setempat secara manual di bawah.'
+          'Izin GPS ditolak atau tidak tersedia. Silakan pilih titik di Peta Google Maps atau masukkan koordinat lahan di bawah.'
         );
       },
       { enableHighAccuracy: false, timeout: 10000 }
@@ -292,12 +398,12 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-modal-title"
     >
-      <div className="bg-white w-full max-w-2xl max-h-[92vh] rounded-2xl border border-slate-200 shadow-xl flex flex-col overflow-hidden">
+      <div className="bg-white w-full max-w-2xl max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] rounded-2xl border border-slate-200 shadow-xl flex flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
           <div>
@@ -409,9 +515,9 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     />
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="prof-village" className="block text-xs font-bold text-slate-700 mb-1">
-                      Desa / Kecamatan Kebun
+                      Asal Desa / Kecamatan Kebun
                     </label>
                     <input
                       id="prof-village"
@@ -420,11 +526,18 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                       required
                       value={villageName}
                       onChange={(e) => setVillageName(e.target.value)}
+                      placeholder="Pilih di bawah atau ketik manual"
                       className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold"
+                    />
+                    <IdentityPresetChips
+                      options={PRESET_VILLAGE_OPTIONS}
+                      value={villageName}
+                      onSelect={setVillageName}
+                      groupLabel="Pilihan cepat asal desa atau kecamatan kebun"
                     />
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="prof-group" className="block text-xs font-bold text-slate-700 mb-1">
                       Kelompok Tani / KUD
                     </label>
@@ -435,7 +548,14 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                       required
                       value={groupCode}
                       onChange={(e) => setGroupCode(e.target.value)}
+                      placeholder="Pilih di bawah atau ketik manual"
                       className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold"
+                    />
+                    <IdentityPresetChips
+                      options={PRESET_FARMER_GROUP_OPTIONS}
+                      value={groupCode}
+                      onSelect={setGroupCode}
+                      groupLabel="Pilihan cepat kelompok tani atau KUD"
                     />
                   </div>
 
@@ -599,6 +719,55 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     <span>Simpan Perubahan Kebun</span>
                   </button>
                 </div>
+
+                {onDeleteBlock && selectedBlock && (
+                  <div className="pt-4 border-t border-slate-200">
+                    {confirmDeleteBlockId === selectedBlock.id ? (
+                      <div className="p-3.5 rounded-xl border border-[#9B2226]/50 bg-[#FDECEC] space-y-2.5">
+                        <p className="text-xs font-bold text-[#9B2226]">
+                          Hapus blok &ldquo;{selectedBlock.block_name}&rdquo; beserta seluruh catatan panen, pemupukan, kas, dan laporan Dokter Sawit di dalamnya? Jika sedang offline, penghapusan akan masuk antrean sinkronisasi.
+                        </p>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteBlockId(null)}
+                            className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+                          >
+                            Batal
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="confirm-delete-block-btn"
+                            onClick={() => {
+                              onDeleteBlock(selectedBlock.id);
+                              setConfirmDeleteBlockId(null);
+                              onClose();
+                            }}
+                            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#9B2226] hover:bg-red-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Ya, Hapus Blok Permanen</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="text-xs text-slate-600">
+                          Ingin menghapus blok ini dari daftar kebun Anda?
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="delete-block-trigger-btn"
+                          onClick={() => setConfirmDeleteBlockId(selectedBlock.id)}
+                          className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#9B2226]/40 bg-white hover:bg-[#FDECEC] text-xs font-bold text-[#9B2226] inline-flex items-center justify-center gap-1.5 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Hapus Blok Ini</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </form>
             )
           ) : (
@@ -716,6 +885,37 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                       <span>Keluar Akun</span>
                     </button>
                   </div>
+
+                  {(onDownloadLocalBackup || onOpenRestoreBackup) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {onDownloadLocalBackup && (
+                        <button
+                          type="button"
+                          onClick={onDownloadLocalBackup}
+                          className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border-[1.5px] border-slate-300 bg-white hover:bg-slate-100 text-xs sm:text-sm font-bold text-[#0F172A] flex items-center justify-center gap-2 transition-colors"
+                        >
+                          <HardDriveDownload
+                            className="w-4 h-4 shrink-0 text-[#1B4332]"
+                            aria-hidden="true"
+                          />
+                          <span>Unduh Cadangan (.json)</span>
+                        </button>
+                      )}
+                      {onOpenRestoreBackup && (
+                        <button
+                          type="button"
+                          onClick={onOpenRestoreBackup}
+                          className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border-[1.5px] border-[#1B4332]/40 bg-emerald-50/70 hover:bg-emerald-50 text-xs sm:text-sm font-bold text-[#1B4332] flex items-center justify-center gap-2 transition-colors"
+                        >
+                          <HardDriveUpload
+                            className="w-4 h-4 shrink-0 text-[#1B4332]"
+                            aria-hidden="true"
+                          />
+                          <span>Pulihkan Cadangan (.json)</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -734,11 +934,21 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                         ? 'Lembap / Optimal untuk Pemupukan'
                         : weather.status === 'DELAY_HEAVY_RAIN'
                         ? 'Hujan Lebat (>120 mm) — Tunda Pemupukan'
+                        : weather.status === 'UNKNOWN'
+                        ? 'Belum Terverifikasi (Cuaca Gagal Dimuat)'
                         : 'Kemarau / Kering — Tunda Pemupukan'}
                     </div>
                     <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                      Curah hujan 7 hari: <strong>{weather.rainfall_7d_mm} mm</strong> · Hari kering:{' '}
-                      <strong>{weather.dry_days_consecutive} hari</strong>
+                      {weather.status === 'UNKNOWN' ? (
+                        <span>
+                          Periksa kondisi cuaca langsung di kebun atau deteksi ulang saat sinyal kembali.
+                        </span>
+                      ) : (
+                        <>
+                          Curah hujan 7 hari: <strong>{weather.rainfall_7d_mm} mm</strong> · Hari kering:{' '}
+                          <strong>{weather.dry_days_consecutive} hari</strong>
+                        </>
+                      )}
                       {userCoords && (
                         <>
                           {' · '}GPS:{' '}
@@ -769,6 +979,41 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     </>
                   )}
                 </button>
+
+                <div className="space-y-3 pt-1">
+                  <GardenLocationPicker
+                    coords={weatherCoords}
+                    onChangeCoords={setWeatherCoords}
+                    helperText="Pilih titik lokasi kebun/lahan melalui GPS, pilih langsung di Google Maps, atau masukkan koordinat Latitude & Longitude secara manual."
+                  />
+
+                  {selectedBlock && (
+                    <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={syncWeatherCoordsToBlock}
+                        onChange={(e) => setSyncWeatherCoordsToBlock(e.target.checked)}
+                        className="w-4 h-4 accent-[#1B4332] rounded"
+                      />
+                      <span>
+                        Sekaligus perbarui titik koordinat blok aktif ({selectedBlock.block_name})
+                      </span>
+                    </label>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={detectingLoc || !weatherCoords}
+                    onClick={() => {
+                      if (!weatherCoords) return;
+                      void applyCoordsAndFetchWeather(weatherCoords, syncWeatherCoordsToBlock);
+                    }}
+                    className="w-full min-h-[46px] px-4 py-2 rounded-xl border-[1.5px] border-[#1B4332] bg-emerald-50 hover:bg-emerald-100/80 disabled:opacity-50 disabled:cursor-not-allowed text-[#1B4332] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Terapkan Koordinat Lokasi &amp; Perbarui Cuaca</span>
+                  </button>
+                </div>
 
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-slate-600">

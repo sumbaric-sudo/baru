@@ -15,7 +15,9 @@ export type OptConditionId =
   | "anthracnose"
   | "tirathaba"
   | "tikus"
-  | "rhabdocelus";
+  | "rhabdocelus"
+  | "layu_fusarium"
+  | "penyakit_tajuk";
 
 export interface DefVisualCard {
   tag: string;
@@ -92,6 +94,7 @@ export interface PesticideBrandRecommendation {
   activeIngredient: string;
   moaCode: string;
   dose: string;
+  practicalDose: string;
   applicationMethod: string;
 }
 
@@ -137,9 +140,9 @@ export const DEF_CARD_DATA: DefVisualCard[] = [
     "tag": "P",
     "cls": "tag-p",
     "title": "Fosfor",
-    "img": "/assets/dokter/visual-defP.jpg",
+    "img": "/assets/aistudio/Gemini_Generated_Image_ny4igkny4igkny4i_ab1403e2.jpeg",
     "fieldImg": "/assets/dokter/field-P.jpg",
-    "fieldNote": "Foto lapangan pengguna: perbedaan vigor/ukuran antar tanaman hanya kompatibel dengan growth depression. Ini tidak spesifik untuk P dan tidak boleh dipakai sebagai diagnosis P tanpa data blok, akar, tanah, serta analisis.",
+    "fieldNote": "Foto lapangan pengguna: perbedaan vigor/ukuran antartanaman hanya kompatibel dengan growth depression. Ini tidak spesifik untuk P dan tidak boleh dipakai sebagai diagnosis P tanpa data blok, akar, tanah, serta analisis.",
     "symptom": "Tidak ada gejala daun yang khas. Petunjuk utama adalah pertumbuhan tertahan, tajuk/batang kurang berkembang, dan performa blok tertinggal.",
     "caveat": "Akar rusak, pemadatan, genangan, bibit lemah, penyakit, atau kompetisi dapat memberi tampilan sama.",
     "action": "Bandingkan tanaman/blok seumur dan verifikasi pH, tanah, riwayat P, akar, serta analisis daun/tanah."
@@ -149,8 +152,8 @@ export const DEF_CARD_DATA: DefVisualCard[] = [
     "cls": "tag-k",
     "title": "Kalium",
     "img": "/assets/dokter/visual-defK.jpg",
-    "fieldImg": "/assets/dokter/field-K.jpg",
-    "fieldNote": "Foto lapangan pengguna diperlakukan sebagai kasus diferensial K versus leaf spot/orange-spotting lain, bukan sebagai exemplar K klasik. Pola lebih mendukung K bila dominan pada pelepah tua dan berupa bercak kuning-oranye tidak beraturan, tetapi penyakit bercak daun serta CCCVd-associated orange spotting pada wilayah/material berisiko dapat menyerupai pola tersebut.",
+    "fieldImg": "/assets/dokter/field_k_tm_1796808006847.jpg",
+    "fieldNote": "Foto lapangan pembanding pada sawit menghasilkan (TM) yang menampilkan bercak kuning-oranye tidak beraturan (orange spotting) pada pinnae pelepah tua bawah sementara tajuk atas masih hijau. Tetap bedakan dari bercak daun patogenik, stres air, atau CCCVd-associated orange spotting menggunakan riwayat K, pola blok, dan analisis daun.",
     "symptom": "Orange spotting pada pinnae pelepah tua: bercak pucat kemudian kuning-oranye tidak beraturan yang dapat membesar/bergabung dan diikuti nekrosis pada kondisi berat.",
     "caveat": "Spesifisitas visual hanya sedang. Bedakan dari leaf spot, senesens, stres air/luka, variasi fisiologis, serta CCCVd-associated orange spotting pada konteks epidemiologis relevan.",
     "action": "Gunakan visual untuk skrining. Tahan keputusan koreksi sampai riwayat K, pola blok, pembeda penyakit, dan data analitik/SOP mendukung."
@@ -173,7 +176,7 @@ export const DEF_CARD_DATA: DefVisualCard[] = [
     "img": "/assets/dokter/visual-defB.jpg",
     "fieldImg": "/assets/dokter/field-B.jpg",
     "fieldNote": "Deformasi daun muda pada foto sangat kompatibel dengan gangguan B untuk tujuan skrining, tetapi tidak cukup untuk membuka tindakan koreksi. Wajib singkirkan Oryctes, spear rot, trauma growing point, dan penyebab deformasi pucuk lain.",
-    "symptom": "Jaringan muda terdistorsi: hook leaf, crinkle leaf, fishbone leaf, daun baru pendek/kecil atau rapuh.",
+    "symptom": "Jaringan muda terdistorsi: hook leaf, crinkle leaf, fishbone leaf, daun baru pendek/kecil, atau rapuh.",
     "caveat": "Visual dapat cukup khas untuk skrining, tetapi diagnosis tindakan berbeda dari diagnosis visual. Kerusakan titik tumbuh dapat menyerupai B dan rentang aman B sempit.",
     "action": "Skrining visual boleh membangun dugaan; sebelum aplikasi B, verifikasi riwayat, pembeda biotik, SOP, dan bila relevan analisis/interpretasi agronom."
   },
@@ -181,7 +184,7 @@ export const DEF_CARD_DATA: DefVisualCard[] = [
     "tag": "Cu/Zn",
     "cls": "tag",
     "title": "Gangguan mikronutrien pada gambut",
-    "img": "/assets/dokter/visual-defCu.jpg",
+    "img": "/assets/dokter/visual_cu_gambut_1796808004676.jpg",
     "fieldImg": "/assets/dokter/field-Cu.jpg",
     "fieldNote": "Foto lapangan pengguna kompatibel dengan gangguan mikronutrien pada pertumbuhan muda, terutama dalam konteks gambut, tetapi tidak boleh dilabel sebagai Cu terkonfirmasi. Pada tahap visual, perlakukan Cu dan Zn sebagai satu sindrom diferensial sampai data analitik memisahkannya.",
     "symptom": "Pada gambut, daun/pelepah muda dapat menunjukkan klorosis dari bagian ujung, nekrosis progresif, dan pertumbuhan baru memendek. Pola Cu dan Zn dapat saling tumpang tindih.",
@@ -192,7 +195,7 @@ export const DEF_CARD_DATA: DefVisualCard[] = [
     "tag": "Cu/Zn",
     "cls": "tag",
     "title": "Diferensial Cu/Zn",
-    "img": "/assets/dokter/visual-defZn.jpg",
+    "img": "/assets/dokter/visual_cu_zn_diff_1796808006233.jpg",
     "fieldImg": "/assets/dokter/field-Zn.jpg",
     "fieldNote": "Foto ini tidak cukup spesifik untuk disebut defisiensi Zn. Gunakan sebagai pembanding Cu/Zn/Fe dan gangguan akar/drainase pada daun muda. Identitas unsur baru ditetapkan setelah analisis dan konteks agronomi konsisten.",
     "symptom": "Klorosis atau kematian ujung daun muda dan pemendekan pertumbuhan baru dapat masuk pola gangguan Cu/Zn, tetapi visual tidak dapat memisahkan kedua unsur secara andal.",
@@ -262,8 +265,8 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
     "visualConfidence": "Rendah secara visual; konfirmasi tanah/daun sangat penting.",
     "differential": "Akar rusak, pemadatan, genangan, bibit lemah, kompetisi, penyakit, pH/kemasaman.",
     "expert": "Literatur kelapa sawit menekankan bahwa P tidak menghasilkan gejala foliar yang diagnostik. Pertumbuhan lambat atau batang/tajuk kurang berkembang hanya petunjuk konteks.",
-    "materials": "Rock phosphate, TSP, SP-36 atau sumber P lain sesuai pH, tanah, dan SOP setempat.",
-    "safeAction": "Bandingkan dengan blok seumur. Periksa akar, pemadatan, drainase dan pH. Koreksi P hanya setelah konteks tanah, riwayat pupuk, dan data analitik mendukung.",
+    "materials": "Rock phosphate, TSP, SP-36, atau sumber P lain sesuai pH, tanah, dan SOP setempat.",
+    "safeAction": "Bandingkan dengan blok seumur. Periksa akar, pemadatan, drainase, dan pH. Koreksi P hanya setelah konteks tanah, riwayat pupuk, dan data analitik mendukung.",
     "monitor": "Evaluasi pertumbuhan beberapa bulan dan gunakan tren analisis daun/tanah, bukan perubahan warna sesaat.",
     "checks": [
       {
@@ -287,7 +290,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
         "sign": "Diagnosis eksklusi."
       },
       {
-        "q": "Akar rusak, genangan, pemadatan, penyakit atau masalah establishment jelas.",
+        "q": "Akar rusak, genangan, pemadatan, penyakit, atau masalah establishment jelas.",
         "w": 4,
         "sign": "Red flag non-P.",
         "red": true
@@ -314,7 +317,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
     "differential": "Kompleks bercak daun, CCCVd-associated orange spotting pada wilayah/material berisiko, kekeringan, luka mekanis, senesens, dan variasi fisiologis/genetik.",
     "expert": "K mobile dan gejala klasik berawal pada pelepah tua. Orange spotting K harus dibedakan dari lesi penyakit dan penyebab orange spotting lain. MPOB mendokumentasikan CCCVd sebagai penyebab orange spotting disease di perkebunan komersial Malaysia; karena bukti tersebut tidak otomatis menunjukkan prevalensi di Indonesia, gunakan sebagai diferensial kontekstual, bukan diagnosis default.",
     "materials": "KCl/MOP atau sumber K lain sesuai SOP; jangkos matang dapat berkontribusi K tetapi kandungannya bervariasi.",
-    "safeAction": "Validasi posisi pelepah, morfologi orange spotting, pola blok, riwayat K/hasil panen, leaf spot dan bila relevan risiko CCCVd. Koreksi K hanya setelah data analitik/SOP mendukung; jangan memakai orange spotting sebagai bukti tunggal.",
+    "safeAction": "Validasi posisi pelepah, morfologi orange spotting, pola blok, riwayat K/hasil panen, leaf spot, dan bila relevan risiko CCCVd. Koreksi K hanya setelah data analitik/SOP mendukung; jangan memakai orange spotting sebagai bukti tunggal.",
     "monitor": "Pantau perkembangan pada pelepah baru dan gunakan analisis daun untuk respons status hara.",
     "checks": [
       {
@@ -408,7 +411,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
   },
   "B": {
     "name": "Boron (B)",
-    "short": "Daun muda terdistorsi: hook leaf, crinkle leaf, fishbone leaf, daun baru pendek/rapuh atau little-leaf-like.",
+    "short": "Daun muda terdistorsi: hook leaf, crinkle leaf, fishbone leaf, daun baru pendek/rapuh, atau little-leaf-like.",
     "position": "Daun muda/pucuk",
     "mobility": "Relatif tidak mobile",
     "specificity": "Sedang",
@@ -416,7 +419,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
     "differential": "Oryctes rhinoceros, spear rot, trauma titik tumbuh, gangguan perkembangan pucuk.",
     "expert": "B berperan pada jaringan tumbuh sehingga defisiensi tampak pada daun muda. Beberapa pola “little leaf” dapat tumpang tindih dengan kerusakan growing point, sehingga pemeriksaan pucuk wajib.",
     "materials": "Borate/borax/boric source sesuai SOP dan produk; rentang aman sempit sehingga dosis harus konservatif dan tervalidasi.",
-    "safeAction": "Periksa titik tumbuh, bekas gerekan, potongan V, bau/busuk spear dan riwayat aplikasi B. Visual dapat cukup untuk skrining, tetapi corrective B treatment ditahan sampai pembeda biotik disingkirkan dan rekomendasi teknis/SOP mendukung.",
+    "safeAction": "Periksa titik tumbuh, bekas gerekan, potongan V, bau/busuk spear, dan riwayat aplikasi B. Visual dapat cukup untuk skrining, tetapi tindakan koreksi B ditahan sampai pembeda biotik disingkirkan dan rekomendasi teknis/SOP mendukung.",
     "monitor": "Pantau pelepah baru yang terbentuk, bukan daun lama yang sudah terdistorsi.",
     "checks": [
       {
@@ -466,7 +469,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
     "visualConfidence": "Rendah untuk skrining gangguan mikronutrien; sangat rendah untuk identifikasi unsur.",
     "differential": "Fe atau B rendah, gangguan akar/drainase, penyakit pucuk, stres gambut, serta ketidakseimbangan program N-P-K.",
     "expert": "Pada tahap visual, Cu dan Zn diperlakukan sebagai satu sindrom diferensial terutama pada gambut. Setelah analisis jaringan/tanah dan konteks agronomi tersedia, barulah klasifikasikan Cu rendah, Zn rendah, kombinasi keduanya, atau penyebab non-Cu/Zn. Tohiruddin et al. menunjukkan program N/P/K dapat memengaruhi konsentrasi Cu/Zn daun sehingga seluruh profil hara harus dibaca bersama.",
-    "materials": "Tidak ada bahan koreksi default pada tahap sindrom. CuSO₄, ZnSO₄ atau formulasi lain hanya dipertimbangkan setelah unsur penyebab teridentifikasi dan SOP/agronom mendukung.",
+    "materials": "Tidak ada bahan koreksi default pada tahap sindrom. CuSO₄, ZnSO₄, atau formulasi lain hanya dipertimbangkan setelah unsur penyebab teridentifikasi dan SOP/agronom mendukung.",
     "safeAction": "Jangan memilih Cu atau Zn dari foto. Periksa gambut/jenis tanah, akar, drainase, pH, program N-P-K, dan lakukan analisis daun/tanah sebelum koreksi mikronutrien.",
     "monitor": "Pantau pelepah muda baru setelah tindakan berbasis data dan ulangi analisis sesuai SOP; jangan menilai perbaikan dari jaringan lama yang sudah nekrotik.",
     "checks": [
@@ -491,7 +494,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
         "sign": "Diagnosis diferensial diperlukan."
       },
       {
-        "q": "Ada akar rusak berat, genangan, rayap, busuk pucuk atau penyakit aktif yang dapat berdampingan/lebih dominan.",
+        "q": "Ada akar rusak berat, genangan, rayap, busuk pucuk, atau penyakit aktif yang dapat berdampingan/lebih dominan.",
         "w": 4,
         "sign": "Faktor pembeda atau koeksis.",
         "red": true
@@ -518,7 +521,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
     "differential": "Zn/Fe rendah, gangguan akar, drainase buruk, rayap, penyakit pucuk, stres gambut.",
     "expert": "Cu rendah dikenal penting pada gambut. Gejala visualnya tumpang tindih dengan hara mikro lain sehingga aplikasi Cu tanpa analisis berisiko salah diagnosis.",
     "materials": "CuSO₄ atau formulasi Cu lain hanya sesuai rekomendasi agronom/SOP dan hasil analisis.",
-    "safeAction": "Prioritaskan analisis daun/tanah, kondisi gambut, akar dan drainase. Jangan memakai foto tunggal untuk memutuskan aplikasi Cu.",
+    "safeAction": "Prioritaskan analisis daun/tanah, kondisi gambut, akar, dan drainase. Jangan memakai foto tunggal untuk memutuskan aplikasi Cu.",
     "monitor": "Pantau pertumbuhan pelepah baru setelah tindakan yang berbasis rekomendasi, serta ulangi analisis sesuai SOP.",
     "checks": [
       {
@@ -542,7 +545,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
         "sign": "Menyingkirkan faktor non-hara."
       },
       {
-        "q": "Ada akar rusak berat, genangan, rayap, busuk pucuk atau penyakit aktif.",
+        "q": "Ada akar rusak berat, genangan, rayap, busuk pucuk, atau penyakit aktif.",
         "w": 4,
         "sign": "Red flag non-Cu.",
         "red": true
@@ -570,7 +573,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
     "differential": "Cu rendah, Fe rendah, B rendah, P tidak seimbang, gangguan akar/drainase, penyakit pucuk.",
     "expert": "Literatur lapang menempatkan Zn sebagai diagnosis yang perlu kehati-hatian. Pada gambut, pola “peat yellows” dapat melibatkan Cu dan Zn, sehingga pemisahan visual saja tidak andal.",
     "materials": "ZnSO₄ atau formulasi Zn hanya bila hasil analisis dan SOP lokal mendukung.",
-    "safeAction": "Jangan memakai “rosette/spear rapat” sebagai bukti tunggal Zn. Verifikasi analisis daun/tanah, Cu, P, pH, akar dan drainase.",
+    "safeAction": "Jangan memakai “rosette/spear rapat” sebagai bukti tunggal Zn. Verifikasi analisis daun/tanah, Cu, P, pH, akar, dan drainase.",
     "monitor": "Pantau daun muda baru setelah koreksi berbasis data, bukan perubahan pada jaringan lama.",
     "checks": [
       {
@@ -589,12 +592,12 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
         "sign": "Konteks lokasi."
       },
       {
-        "q": "Cu, Fe, B, akar dan drainase sudah dievaluasi.",
+        "q": "Cu, Fe, B, akar, dan drainase sudah dievaluasi.",
         "w": 2,
         "sign": "Diagnosis eksklusi."
       },
       {
-        "q": "Ada penyakit pucuk, akar rusak berat atau penyebab lain yang lebih kuat.",
+        "q": "Ada penyakit pucuk, akar rusak berat, atau penyebab lain yang lebih kuat.",
         "w": 4,
         "sign": "Red flag non-Zn.",
         "red": true
@@ -618,11 +621,11 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
     "position": "Daun termuda",
     "mobility": "Tidak mobile",
     "specificity": "Rendah",
-    "visualConfidence": "Rendah; perlu pH, akar dan analisis.",
+    "visualConfidence": "Rendah; perlu pH, akar, dan analisis.",
     "differential": "Zn/Mn/Cu rendah, pH tinggi, tanah berkapur, gangguan akar, genangan.",
     "expert": "Fe termasuk gangguan hara yang didokumentasikan pada sawit, namun kondisi akar dan pH sangat menentukan ketersediaannya.",
     "materials": "Sumber Fe/kelat Fe hanya setelah penyebab pH/akar dinilai dan SOP mendukung.",
-    "safeAction": "Periksa pH, akar dan genangan terlebih dahulu. Jangan mengobati klorosis daun muda dengan Fe tanpa konfirmasi.",
+    "safeAction": "Periksa pH, akar, dan genangan terlebih dahulu. Jangan mengobati klorosis daun muda dengan Fe tanpa konfirmasi.",
     "monitor": "Pantau daun termuda yang terbentuk setelah perbaikan faktor penyebab.",
     "checks": [
       {
@@ -674,7 +677,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
     "differential": "N rendah, Fe rendah, gangguan akar, pencucian, penyakit/stres umum.",
     "expert": "S termasuk gangguan hara yang didokumentasikan, tetapi diagnosis visual tunggal lemah. Perbandingan dengan N penting karena N umumnya lebih dahulu tampak pada pelepah tua.",
     "materials": "Sumber pupuk mengandung S sesuai program kebun dan rekomendasi analitik.",
-    "safeAction": "Evaluasi N, akar, riwayat sumber pupuk dan analisis jaringan sebelum koreksi S.",
+    "safeAction": "Evaluasi N, akar, riwayat sumber pupuk, dan analisis jaringan sebelum koreksi S.",
     "monitor": "Pantau daun muda baru dan gunakan analisis daun bila tindakan dilakukan.",
     "checks": [
       {
@@ -698,7 +701,7 @@ export const HARA_DIAGNOSIS_DATA: Record<HaraNutrientId, HaraDiagnosisProtocol> 
         "sign": "Menyingkirkan non-hara."
       },
       {
-        "q": "Ada penyakit aktif, genangan atau kerusakan akar berat.",
+        "q": "Ada penyakit aktif, genangan, atau kerusakan akar berat.",
         "w": 4,
         "sign": "Red flag non-S.",
         "red": true
@@ -733,7 +736,7 @@ export const HARA_SPECIFIC_ROWS: HaraSpecificRow[] = [
     "P",
     "Tidak ada gejala daun spesifik; pertumbuhan tertahan hanya petunjuk",
     "Seluruh tanaman/blok",
-    "Harus didukung data blok, akar, tanah/daun dan riwayat pupuk",
+    "Harus didukung data blok, akar, tanah/daun, dan riwayat pupuk",
     "Akar rusak, pemadatan, genangan, bibit lemah, penyakit",
     "Rendah",
     "Rendah",
@@ -743,7 +746,7 @@ export const HARA_SPECIFIC_ROWS: HaraSpecificRow[] = [
     "K",
     "Orange spotting/bercak kuning-oranye tidak beraturan pada daun tua",
     "Pelepah tua",
-    "Gunakan sebagai skrining; cek morfologi lesi, pola blok dan konteks epidemiologis",
+    "Gunakan sebagai skrining; cek morfologi lesi, pola blok, dan konteks epidemiologis",
     "Leaf spot, CCCVd-associated orange spotting pada konteks relevan, kekeringan, senesens/luka",
     "Sedang",
     "Sedang untuk skrining",
@@ -761,7 +764,7 @@ export const HARA_SPECIFIC_ROWS: HaraSpecificRow[] = [
   ],
   [
     "B",
-    "Hook/crinkle/fishbone; daun muda pendek, rapuh atau little-leaf-like",
+    "Hook/crinkle/fishbone; daun muda pendek, rapuh, atau little-leaf-like",
     "Daun muda/pucuk",
     "Skrining visual dapat kuat setelah kerusakan growing point disingkirkan; tindakan tetap perlu verifikasi",
     "Oryctes, spear rot, trauma mekanis",
@@ -840,7 +843,7 @@ export const LEAF_SAMPLING_STEPS = [
   {
     step: 4,
     title: "Representasi blok",
-    body: "Pilih palma sampel sesuai rancangan sampling, hindari kontaminasi dan catat blok, umur tanaman, tanggal, kondisi abnormal, serta riwayat pemupukan. Jumlah palma sampel dan cara komposit mengikuti SOP estate atau rancangan penelitian, bukan angka tunggal untuk semua kebun.",
+    body: "Pilih palma sampel sesuai rancangan sampling, hindari kontaminasi, dan catat blok, umur tanaman, tanggal, kondisi abnormal, serta riwayat pemupukan. Jumlah palma sampel dan cara komposit mengikuti SOP estate atau rancangan penelitian, bukan angka tunggal untuk semua kebun.",
   },
 ];
 
@@ -945,20 +948,20 @@ export const HAMA_VISUAL_DATA: HamaVisualCard[] = [
     "imgNote": "Ilustrasi realistik untuk mengenali pola bercak daun pembibitan. Konfirmasi Curvularia tetap memerlukan evaluasi epidemiologi dan/atau laboratorium.",
     "badge": "Penyakit pembibitan",
     "gejala": "Bercak daun cokelat-kehitaman yang dapat meluas dan menyatu, terutama pada bibit; epidemi berat berkaitan dengan kondisi lembap dan sistem penyiraman yang mempertahankan kebasahan daun.",
-    "cek": "Prioritaskan umur tanaman, pola di nursery, kebasahan daun dan perkembangan lesi. Konfirmasi patogen bila serangan berat."
+    "cek": "Prioritaskan umur tanaman, pola di nursery, kebasahan daun, dan perkembangan lesi. Konfirmasi patogen bila serangan berat."
   },
   {
     "title": "Antraknosa pembibitan",
     "img": "/assets/dokter/visual-anthracnose.jpg",
-    "imgNote": "Ilustrasi realistik lesi nekrotik pembibitan. Antraknosa tidak boleh ditetapkan hanya dari foto karena tumpang tindih dengan Curvularia, scorch dan luka kimia.",
+    "imgNote": "Ilustrasi realistik lesi nekrotik pembibitan. Antraknosa tidak boleh ditetapkan hanya dari foto karena tumpang tindih dengan Curvularia, scorch, dan luka kimia.",
     "badge": "Penyakit pembibitan",
     "gejala": "Lesi nekrotik pada daun bibit yang dapat berkembang bersama penyakit bercak daun. Gejala visual tidak cukup untuk menetapkan spesies patogen.",
-    "cek": "Bedakan dari Curvularia, luka semprot, sun scorch dan defisiensi. Sampel laboratorium dianjurkan bila mortalitas meningkat."
+    "cek": "Bedakan dari Curvularia, luka semprot, sun scorch, dan defisiensi. Sampel laboratorium dianjurkan bila mortalitas meningkat."
   },
   {
     "title": "Tirathaba spp. / ulat penggerek tandan",
     "img": "/assets/dokter/visual-tirathaba.jpg",
-    "imgNote": "Ilustrasi realistik kerusakan larva, frass dan webbing pada organ generatif. Konfirmasi larva/frass di bunga atau tandan tetap menjadi pembeda utama.",
+    "imgNote": "Ilustrasi realistik kerusakan larva, frass, dan webbing pada organ generatif. Konfirmasi larva/frass di bunga atau tandan tetap menjadi pembeda utama.",
     "badge": "Hama bunga & tandan",
     "gejala": "Larva dan frass pada bunga atau tandan berkembang, buah rusak atau membusuk; penting terutama pada tanaman muda menghasilkan dan dapat berat di lahan gambut.",
     "cek": "Buka beberapa spikelet/tandan sampel dan pastikan keberadaan larva/frass. Bedakan dari Marasmius dan penggerek tandan lain."
@@ -966,7 +969,7 @@ export const HAMA_VISUAL_DATA: HamaVisualCard[] = [
   {
     "title": "Tikus",
     "img": "/assets/dokter/visual-tikus.jpg",
-    "imgNote": "Ilustrasi realistik keratan buah oleh rodensia. Diagnosis lapang perlu didukung pola gigitan, jejak, kotoran atau aktivitas tikus.",
+    "imgNote": "Ilustrasi realistik keratan buah oleh rodensia. Diagnosis lapang perlu didukung pola gigitan, jejak, kotoran, atau aktivitas tikus.",
     "badge": "Hama mamalia",
     "gejala": "Bekas keratan pada buah dan spikelet bunga jantan; luka baru tampak segar dan dapat mengurangi hasil secara langsung maupun mengganggu bunga jantan.",
     "cek": "Cari bekas gigitan/keratan khas dan jejak aktivitas. Monitoring populasi perlu dilakukan sebelum pengendalian."
@@ -974,10 +977,26 @@ export const HAMA_VISUAL_DATA: HamaVisualCard[] = [
   {
     "title": "Rhabdocelus obscurus / penggerek tandan",
     "img": "/assets/dokter/visual-rhabdocelus.jpg",
-    "imgNote": "Ilustrasi realistik penggerek tandan. Bentuk serangga pada ilustrasi bukan pengganti identifikasi entomologi; cek gerekan buah, spikelet dan tangkai serta koleksi spesimen.",
+    "imgNote": "Ilustrasi realistik penggerek tandan. Bentuk serangga pada ilustrasi bukan pengganti identifikasi entomologi; cek gerekan buah, spikelet, dan tangkai serta koleksi spesimen.",
     "badge": "Hama tandan",
-    "gejala": "Gerekan larva pada buah, spikelet dan tangkai tandan; luka dapat diikuti infeksi sekunder dan busuk buah.",
-    "cek": "Pembeda penting dari Tirathaba: R. obscurus dapat menggerek buah, spikelet dan tangkai tandan. Konfirmasi larva/dewasa dan pola gerekan."
+    "gejala": "Gerekan larva pada buah, spikelet, dan tangkai tandan; luka dapat diikuti infeksi sekunder dan busuk buah.",
+    "cek": "Pembeda penting dari Tirathaba: R. obscurus dapat menggerek buah, spikelet, dan tangkai tandan. Konfirmasi larva/dewasa dan pola gerekan."
+  },
+  {
+    "title": "Layu Fusarium (Fusarium oxysporum f. sp. elaeidis)",
+    "img": "/assets/dokter/visual_fusarium_wilt_1796721503737.jpg",
+    "imgNote": "Ilustrasi realistik gejala layu Fusarium (klorosis/pengeringan asimetris serta penampang diskolorasi cokelat-kemerahan berkas pembuluh/xilem). Di Indonesia patogen ini berstatus OPT Karantina A1 (belum dilaporkan menetap secara resmi), sehingga dugaan lapang wajib dikonfirmasi uji laboratorium resmi.",
+    "badge": "Penyakit pembuluh (OPTK A1)",
+    "gejala": "Klorosis kuning-oranye dan pengeringan pelepah bawah/tengah sering asimetris (satu sisi tajuk), pelepah tua patah menggantung, disertai garis/cincin diskolorasi cokelat-kemerahan pada berkas pembuluh (xilem) saat tangkai atau batang dibelah.",
+    "cek": "Bedakan dari Ganoderma (ada tubuh buah atau pangkal batang membusuk lunak) serta defisiensi N/Mg. Potong pangkal rachis untuk melihat kecokelatan berkas xilem; segera laporkan ke petugas karantina/PPL bila mencurigai."
+  },
+  {
+    "title": "Penyakit Tajuk (Crown Disease)",
+    "img": "/assets/dokter/visual_crown_disease_1796721504621.jpg",
+    "imgNote": "Ilustrasi realistik gejala Penyakit Tajuk pada TBM: pelepah muda/tombak membengkok tajam di bagian tengah rachis disertai anak daun kerdil, terpilin, dan nekrosis sekunder. Penyebab utamanya predisposisi genetik/fisiologis, bukan infeksi primer.",
+    "badge": "Kelainan genetik & tajuk TBM",
+    "gejala": "Umum pada bibit tua hingga TBM 1–3 tahun: pelepah muda membengkok ke bawah di tengah rachis, anak daun kerdil/robek/terpilin, dan jaringan tikungan dapat membusuk basah akibat kolonisasi jamur sekunder.",
+    "cek": "Bedakan dari defisiensi Boron (hook/crinkle tanpa patah lengkung khas rachis), Oryctes (potongan V/lubang gerekan), dan busuk pucuk primer. Sebagian besar kasus ringan pulih alami setelah umur >3–4 tahun."
   }
 ];
 
@@ -1158,7 +1177,7 @@ export const OPT_DIAGNOSIS_DATA: Record<OptConditionId, OptDiagnosisProtocol> = 
         "expert": false
       },
       {
-        "q": "Kerusakan menyebar antar pohon atau antar blok?",
+        "q": "Kerusakan menyebar antarpohon atau antarblok?",
         "sign": "Perlu sensus dan keputusan blok.",
         "w": 2,
         "expert": true
@@ -1330,7 +1349,7 @@ export const OPT_DIAGNOSIS_DATA: Record<OptConditionId, OptDiagnosisProtocol> = 
         "expert": false
       },
       {
-        "q": "Ada peningkatan insidensi antar bibit dalam area nursery?",
+        "q": "Ada peningkatan insidensi antarbibit dalam area nursery?",
         "sign": "Pola menular mendukung.",
         "w": 2,
         "expert": false
@@ -1430,10 +1449,10 @@ export const OPT_DIAGNOSIS_DATA: Record<OptConditionId, OptDiagnosisProtocol> = 
       1
     ],
     "mainAction": "Sanitasi tandan berat, konfirmasi organisme, dan benahi kultur teknis serta kelembapan mikro sebelum intervensi kimia.",
-    "expertNote": "PPKS 2025 melaporkan outbreak >6.000 ha di Dharmasraya, Sumatra Barat. Pembeda dari Tirathaba adalah gerekan dapat mengenai buah, spikelet dan tangkai tandan.",
+    "expertNote": "PPKS 2025 melaporkan outbreak >6.000 ha di Dharmasraya, Sumatra Barat. Pembeda dari Tirathaba adalah gerekan dapat mengenai buah, spikelet, dan tangkai tandan.",
     "checks": [
       {
-        "q": "Ada gerekan larva pada buah, spikelet atau tangkai tandan?",
+        "q": "Ada gerekan larva pada buah, spikelet, atau tangkai tandan?",
         "sign": "Tanda kerusakan utama.",
         "w": 3,
         "expert": false
@@ -1457,6 +1476,79 @@ export const OPT_DIAGNOSIS_DATA: Record<OptConditionId, OptDiagnosisProtocol> = 
         "expert": true
       }
     ]
+  },
+  "layu_fusarium": {
+    "name": "Layu Fusarium (Fusarium oxysporum f. sp. elaeidis)",
+    "minSimple": 7,
+    "minExpert": 7,
+    "requiredAny": [
+      0,
+      1
+    ],
+    "mainAction": "JANGAN hanya menambah pupuk dan JANGAN memindahkan jaringan sakit atau alat tanpa disinfeksi. Tandai pohon suspek, foto penampang rachis/batang ber-GPS, dan segera lapor ke petugas karantina/PPL/PPKS untuk uji PCR atau isolasi.",
+    "expertNote": "Di Indonesia, F. oxysporum f. sp. elaeidis berstatus OPT Karantina Golongan A1. Bedakan dari Ganoderma (tidak ada basidiokarp maupun pangkal batang busuk lunak) serta stres kekeringan.",
+    "checks": [
+      {
+        "q": "Tampak diskolorasi cokelat tua hingga kemerahan memanjang pada berkas pembuluh (xilem) saat tangkai pelepah (rachis) atau batang dibelah?",
+        "sign": "Tanda internal paling khas penyakit layu pembuluh (vascular browning).",
+        "w": 5,
+        "expert": false
+      },
+      {
+        "q": "Pelepah tua-tengah menguning-oranye cerah dan mengering secara asimetris (lebih berat satu sisi tajuk) lalu patah menggantung?",
+        "sign": "Pola layu kronis/unilateral khas fusariosis.",
+        "w": 3,
+        "expert": false
+      },
+      {
+        "q": "Tidak ditemukan tubuh buah (bracket) Ganoderma maupun pembusukan lunak pangkal batang/rayap?",
+        "sign": "Menyingkirkan Ganoderma dan rayap sebagai penyebab utama.",
+        "w": 2,
+        "expert": false
+      },
+      {
+        "q": "Ada riwayat benih/material tanam non-sertifikat dari luar kawasan atau uji laboratorium (isolasi/PCR) mengonfirmasi F. oxysporum f. sp. elaeidis?",
+        "sign": "Bukti epidemiologi/karantina & etiologi definitif.",
+        "w": 3,
+        "expert": true
+      }
+    ]
+  },
+  "penyakit_tajuk": {
+    "name": "Penyakit Tajuk (Crown Disease)",
+    "minSimple": 6,
+    "minExpert": 6,
+    "requiredAny": [
+      0
+    ],
+    "mainAction": "Penyebab utama bersifat genetik/fisiologis: hentikan pemupukan Nitrogen (N) berlebih dan hindari fungisida rutin bila tidak ada busuk aktif. Pantau pemulihan alami TBM ringan; bersihkan hanya jaringan tombak busuk bila muncul infeksi sekunder berat.",
+    "expertNote": "Breure & Soebagjo (1991) serta Corley & Tinker menunjukkan Crown Disease terkait gen resesif/epistasis yang dipicu pertumbuhan vegetatif cepat (N tinggi). Singkirkan Oryctes, defisiensi B, dan busuk pucuk primer.",
+    "checks": [
+      {
+        "q": "Pelepah muda/tombak membengkok atau melengkung tajam di bagian tengah rachis disertai anak daun kerdil/terpilin?",
+        "sign": "Morfologi lengkung rachis paling khas Penyakit Tajuk.",
+        "w": 4,
+        "expert": false
+      },
+      {
+        "q": "Gejala muncul pada fase pembibitan tua atau TBM muda (1–3 tahun setelah tanam) pada individu atau famili bibit tertentu?",
+        "sign": "Konteks umur TBM dan predisposisi genetik.",
+        "w": 2,
+        "expert": false
+      },
+      {
+        "q": "Tidak ada potongan simetris huruf V atau lubang gerekan kumbang Oryctes di titik tumbuh?",
+        "sign": "Menyingkirkan serangan mekanis Oryctes.",
+        "w": 2,
+        "expert": false
+      },
+      {
+        "q": "Terdapat pembusukan basah cokelat-kemerahan sekunder di tikungan daun tombak atau riwayat pemupukan Nitrogen (N) tinggi?",
+        "sign": "Menilai komplikasi infeksi jamur sekunder & pemicu agronomi.",
+        "w": 2,
+        "expert": true
+      }
+    ]
   }
 };
 
@@ -1469,11 +1561,11 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "quick": "Foto lesi dekat dan jauh, kurangi sumber infeksi, perbaiki sirkulasi tajuk, dan hindari pelukaan daun.",
     "bio": "Dukung kebugaran tanaman dan mikroba antagonis. Formulasi hayati hanya digunakan bila tersedia dan sesuai petunjuk teknis.",
     "mech": "Bersihkan pelepah sangat parah bila diperlukan, perbaiki sanitasi blok, dan bedakan dari bercak akibat dugaan K rendah.",
-    "chem": "Jangan memilih fungisida hanya dari gejala visual. Bila penyakit aktif dan ambang terlewati, pilih opsi berurutan mulai dari kelas Konservatif sebelum naik ke Moderat atau Tinggi, lalu rotasikan kelompok FRAC sesuai label.",
+    "chem": "",
     "chemicalStatus": "Opsi berjenjang (Konservatif → Moderat → Tinggi) · cek label produk",
     "irac": "FRAC M01 / M03 / M05 / 1 / 3 / 11",
     "prevent": "Jaga sanitasi pelepah, drainase, kelembapan tajuk, keseimbangan hara, dan monitoring setelah hujan panjang.",
-    "bioDetail": "Jika Pestalotiopsis/Neopestalotiopsis sudah terkonfirmasi, <em>Trichoderma asperellum</em> memiliki antagonisme kuat pada studi penyakit bercak daun palma; <em>T. viride</em>, <em>T. harzianum</em>, <em>Bacillus amyloliquefaciens</em> dan <em>B. subtilis</em> juga menunjukkan aktivitas antagonistik.",
+    "bioDetail": "Jika Pestalotiopsis/Neopestalotiopsis sudah terkonfirmasi, <em>Trichoderma asperellum</em> memiliki antagonisme kuat pada studi penyakit bercak daun palma; <em>T. viride</em>, <em>T. harzianum</em>, <em>Bacillus amyloliquefaciens</em>, dan <em>B. subtilis</em> juga menunjukkan aktivitas antagonistik.",
     "chemContact": "Protektan multi-site membentuk lapisan pelindung permukaan daun agar spora tidak berkecambah; tambahkan bahan perekat karena kutikula daun sawit berlilin.",
     "chemSystemic": "Fungisida sistemik/penetran menembus jaringan daun untuk menekan hifa yang sudah masuk; wajib dirotasi dengan fungisida kontak agar patogen tidak kebal.",
     "contactBrands": [
@@ -1484,6 +1576,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tembaga hidroksida 77% / Tembaga oksida 56%",
         "moaCode": "FRAC M01",
         "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L)",
+        "practicalDose": "2,5 – 4 sdm peres (7 – 11 sdt peres) per tangki 16 L (tepung padat; kemasan kantong/botol tanpa tutup takar seragam, pakai sendok khusus).",
         "applicationMethod": "Semprot protektif merata pada helaian daun & tajuk saat awal bercak (interval 10–14 hari)."
       },
       {
@@ -1493,6 +1586,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Propineb 70%",
         "moaCode": "FRAC M03",
         "dose": "2 – 4 g/L air (30 – 60 g per tangki 16 L)",
+        "practicalDose": "3 – 6 sdm peres (9 – 18 sdt peres) per tangki 16 L (tepung kemasan kantong/saset, tanpa tutup botol).",
         "applicationMethod": "Semprot merata permukaan atas-bawah daun + perekat; menyuplai unsur mikro Zn tambahan."
       },
       {
@@ -1502,6 +1596,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Mankozeb 80% / Klorotalonil 75%",
         "moaCode": "FRAC M03 / M05",
         "dose": "2 – 3 g/L (Dithane M-45) atau 1,5 – 2 g/L air (Daconil 75 WP)",
+        "practicalDose": "Dithane M-45: 3 – 5 sdm peres (9 – 14 sdt peres) per tangki 16 L. Daconil 75 WP: 2,5 – 3,5 sdm peres (7 – 10 sdt peres) per tangki 16 L (kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Semprot volume tinggi pada musim hujan dengan penularan cepat (interval 7 hari, tambah perekat)."
       }
     ],
@@ -1513,6 +1608,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Metil tiofanat 70%",
         "moaCode": "FRAC 1",
         "dose": "1 – 2 g/L air (15 – 30 g per tangki 16 L)",
+        "practicalDose": "1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L (tepung kemasan saset/botol; bila kemasan botol kecil pakai ±2–3 tutup takar sesuai berat).",
         "applicationMethod": "Semprot awal pada daun terinfeksi ringan; batasi maksimal 2 kali berturut-turut lalu rotasi."
       },
       {
@@ -1522,6 +1618,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Difenokonazol 250 g/L / Heksakonazol 50 g/L",
         "moaCode": "FRAC 3 (DMI)",
         "dose": "0,5 – 1 ml/L (Score 250 EC) atau 1 – 2 ml/L air (Anvil 50 SC)",
+        "practicalDose": "Score: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (100–250 ml, ±10 ml/tutup) per tangki 16 L. Anvil: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprot kuratif-sistemik untuk menghentikan perluasan lesi; rotasikan dengan kontak FRAC M03."
       },
       {
@@ -1531,11 +1628,12 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Azoksistrobin 200 g/L + Difenokonazol 125 g/L",
         "moaCode": "FRAC 11 + 3",
         "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Opsi serangan progresif berat; efek translaminar + sistemik (maks. 2 aplikasi berurutan per siklus)."
       }
     ],
-    "chemCaution": "PPKS menekankan bahwa epidemi bercak daun tidak selesai hanya dengan fungisida. Durasi kebasahan daun, penyiraman, sanitasi dan aerasi nursery harus dikoreksi bersamaan.",
-    "moa": "FRAC M01/M03/M05, 1, 3 dan 11 sesuai patogen serta label; rotasi antarkelompok, bukan sekadar ganti merek.",
+    "chemCaution": "PPKS menekankan bahwa epidemi bercak daun tidak selesai hanya dengan fungisida. Durasi kebasahan daun, penyiraman, sanitasi, dan aerasi nursery harus dikoreksi bersamaan.",
+    "moa": "FRAC M01/M03/M05, 1, 3, dan 11 sesuai patogen serta label; rotasi antarkelompok, bukan sekadar ganti merek.",
     "evidence": "Sedang. Bukti spesifik Pestalotiopsis pada kelapa sawit masih lebih terbatas daripada bukti pada palma lain, sehingga identifikasi etiologi tetap wajib.",
     "sources": "Priwiratama et al., Warta PPKS 28(1), 2023, DOI 10.22302/iopri.war.warta.v28i1.101; Latif et al., Plant Disease 109, 2025, DOI 10.1094/PDIS-09-24-1888-RE."
   },
@@ -1551,8 +1649,8 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "chemicalStatus": "Terbatas untuk proteksi pangkal & injeksi batang awal · sanitasi utama",
     "irac": "FRAC M01 / M03 / M05 / 1 / 3",
     "prevent": "Bibit sehat, sanitasi tunggul dan akar lama, drainase baik, monitoring pangkal, serta catat blok berulang.",
-    "bioDetail": "Prioritaskan formulasi <em>Trichoderma asperellum</em>, <em>T. virens</em> dan <em>T. harzianum</em> (100–500 g/lubang tanam). Posisi terbaiknya adalah pencegahan, perlindungan zona akar dan penekanan inokulum di tanah.",
-    "chemContact": "Fungisida kontak digunakan untuk melindungi luka pasca-pembedahan pangkal batang (*surgery*), desinfeksi alat, dan pencegahan permukaan di pembibitan—bukan untuk membunuh miselium dalam kayu.",
+    "bioDetail": "Prioritaskan formulasi <em>Trichoderma asperellum</em>, <em>T. virens</em>, dan <em>T. harzianum</em> (100–500 g/lubang tanam). Posisi terbaiknya adalah pencegahan, perlindungan zona akar, dan penekanan inokulum di tanah.",
+    "chemContact": "Fungisida kontak digunakan untuk melindungi luka pascapembedahan pangkal batang (*surgery*), disinfeksi alat, dan pencegahan permukaan di pembibitan—bukan untuk membunuh miselium dalam kayu.",
     "chemSystemic": "Fungisida sistemik triazol (khususnya Heksakonazol injeksi batang) digunakan untuk menekan laju infeksi internal pada gejala awal/upper stem rot.",
     "contactBrands": [
       {
@@ -1562,7 +1660,8 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tembaga oksida 56% / Tembaga hidroksida 77%",
         "moaCode": "FRAC M01",
         "dose": "3 – 4 g/L air (kocor/semprot) atau pasta 50 – 100 g/L air (oles luka)",
-        "applicationMethod": "Oleskan pada luka pangkal pasca-pembedahan (*surgery*) & desinfeksi parang/dodos agar tidak menular."
+        "practicalDose": "Larutan kocor/semprot: 3,5 – 5 sdm peres (10 – 14 sdt peres) per tangki 16 L, atau ±1 sdt peres per 1 L air (disinfeksi alat). Pasta oles luka: 4 – 8 sdm peres per 1 L air hingga kental.",
+        "applicationMethod": "Oleskan pada luka pangkal pascapembedahan (*surgery*) & disinfeksi parang/dodos agar tidak menular."
       },
       {
         "tier": "moderat",
@@ -1571,6 +1670,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Mankozeb 80%",
         "moaCode": "FRAC M03",
         "dose": "2 – 4 g/L air (2 – 4 L larutan per piringan bibit/TBM)",
+        "practicalDose": "Per ember 5 L (1–2 bibit/TBM): 1 – 2 sdm peres (3 – 6 sdt peres). Per tangki/gembor 16 L (±4–8 pokok): 3 – 6 sdm peres (kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Kocor piringan sekitar pangkal bibit atau TBM di zona rawan sekitar pohon sakit setelah parit isolasi."
       },
       {
@@ -1580,7 +1680,8 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorotalonil 75% / Fungisida kontak penutup luka",
         "moaCode": "FRAC M05",
         "dose": "2 g/L air (kocor pangkal 3–5 L/pokok) + oles pasta penutup luka merata",
-        "applicationMethod": "Semprot/kocor zona pangkal pasca-sanitasi jaringan busuk lalu tutup bekas pembedahan dengan penutup luka."
+        "practicalDose": "Per ember 5 L (1 pokok): 1 sdm peres (±3 sdt peres) Daconil WP. Per tangki/drum 16 L (3–5 pokok): 3 – 3,5 sdm peres (kemasan kantong, tanpa tutup botol).",
+        "applicationMethod": "Semprot/kocor zona pangkal pascasanitasi jaringan busuk lalu tutup bekas pembedahan dengan penutup luka."
       }
     ],
     "systemicBrands": [
@@ -1591,6 +1692,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Karbendazim 50% / 500 g/L",
         "moaCode": "FRAC 1",
         "dose": "1 – 2 g/L air atau 1 – 2 ml/L air (200 – 300 ml per polybag/pangkal TBM)",
+        "practicalDose": "Bavistin WP: 1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L. Derosal 500 SC: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Siram zona akar pembibitan atau TBM berisiko tinggi sebagai penekanan sekunder (tidak untuk tunggal rutin)."
       },
       {
@@ -1600,6 +1702,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tebukonazol 250 g/L / Triadimenol 250 g/L",
         "moaCode": "FRAC 3 (DMI)",
         "dose": "1 – 2 ml/L air (kocor 3 – 5 L larutan/pokok di pangkal akar)",
+        "practicalDose": "Per ember 5 L (1 pokok): ⅓ – ⅔ sdm (1 – 2 sdt) atau ±½ – 1 tutup botol (±10 ml/tutup). Per tangki/drum 16 L (3–5 pokok): 1 – 2 sdm atau ±1,5 – 3 tutup botol (100–250 ml).",
         "applicationMethod": "Siram (*drenching*) pada piringan akar pohon tetangga/gejala sangat awal untuk menekan perluasan hifa."
       },
       {
@@ -1609,6 +1712,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Heksakonazol 50 g/L",
         "moaCode": "FRAC 3 (DMI · Terdaftar Sawit)",
         "dose": "13,5 – 15 ml dalam 1 L air/pohon (135 – 150 ml per 10 L air untuk 10 pohon)",
+        "practicalDose": "Per 1 L air (1 pohon): ±1 sdm (3 sdt) atau ±1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup). Per 10 L air (10 pohon): 9 – 10 sdm atau ±13,5 – 15 tutup botol kecil (±7 tutup botol 500 ml).",
         "applicationMethod": "Injeksi batang: bor miring 45° ke bawah setinggi 50 cm (dalam 15–25 cm), masukkan larutan, tutup lubang dengan pasak kayu."
       }
     ],
@@ -1640,6 +1744,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Deltametrin 25 g/L",
         "moaCode": "IRAC 3A",
         "dose": "0,5 – 1 ml/L air (semprot ±150 – 200 ml larutan ke pucuk/tombak)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L (cukup untuk ±80–100 pucuk TBM).",
         "applicationMethod": "Semprot terarah ke pangkal daun tombak TBM (memberi efek *repellent* & cepat terurai)."
       },
       {
@@ -1649,6 +1754,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Alfa-sipermetrin 50 g/L / Sipermetrin 250 g/L",
         "moaCode": "IRAC 3A",
         "dose": "1 – 2 ml/L (Ripcord 50 EC) atau 0,5 – 1 ml/L air (Cyperin 250 EC)",
+        "practicalDose": "Ripcord: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L. Cyperin: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Spot spraying terarah ke mahkota/tombak TBM pada interval 14 hari saat serangan tinggi."
       },
       {
@@ -1658,6 +1764,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Karbosulfan 5% / Karbofuran 3% (terbatas)",
         "moaCode": "IRAC 1A",
         "dose": "10 – 15 g per pokok (dibagi ke 3 – 4 ketiak pelepah pucuk)",
+        "practicalDose": "±1 sdm peres (2,5 – 3,5 sdt peres) butiran per pokok, dibagi rata ke 3–4 ketiak pelepah pucuk (jika kemasan botol/ember, gunakan sendok takar atau tutup takar setara 10–15 g).",
         "applicationMethod": "Tabur langsung di ketiak pelepah muda sekitar titik tumbuh tiap 2–4 minggu; wajib APD penuh & hindari pencucian hujan deras."
       }
     ],
@@ -1669,6 +1776,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Imidakloprid 200 g/L",
         "moaCode": "IRAC 4A",
         "dose": "0,5 – 1 ml/L air (±200 ml larutan semprot terarah ke pucuk TBM)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Khusus TBM belum berbunga untuk melindungi jaringan tombak; DILARANG disemprotkan ke bunga TM."
       },
       {
@@ -1678,6 +1786,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Fipronil 50 g/L",
         "moaCode": "IRAC 2B",
         "dose": "1,5 – 2 ml/L air (200 – 300 ml larutan/pokok)",
+        "practicalDose": "1,5 – 2 sdm (5 – 6 sdt) atau ±2,5 – 3 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L (±1–1,5 tutup botol besar 500 ml).",
         "applicationMethod": "Semprot atau kocor terarah ke pangkal tombak TBM; jaga jarak dari bunga jantan penyerbuk."
       },
       {
@@ -1687,10 +1796,11 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Karbosulfan 200 g/L",
         "moaCode": "IRAC 1A",
         "dose": "1,5 – 2 ml/L air (semprot terarah ±200 – 250 ml larutan ke pucuk TBM)",
+        "practicalDose": "1,5 – 2 sdm (5 – 6 sdt) atau ±2,5 – 3 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Opsi serangan berat pada titik tumbuh TBM setelah pembersihan sarang larva di batang lapuk."
       }
     ],
-    "chemCaution": "Kurangi tempat berkembang biak lebih dahulu. Insektisida tanpa pengelolaan tunggul, batang lapuk dan tumpukan jangkos hanya memberi tekanan sementara.",
+    "chemCaution": "Kurangi tempat berkembang biak lebih dahulu. Insektisida tanpa pengelolaan tunggul, batang lapuk, dan tumpukan jangkos hanya memberi tekanan sementara.",
     "moa": "IRAC 3A, 4A, 2B, 1A untuk perlakuan pucuk TBM terarah; rotasi golongan & patuhi pembatasan karbamat.",
     "evidence": "Kuat untuk Metarhizium/OrNV + feromon dalam IPM; kuat untuk aplikasi terarah pada sawit muda.",
     "sources": "Bedford, JOPR 26(3), 2014, 183–194; Ahmad Rafie & Amit, JOPR, 2025, DOI 10.21894/jopr.2025.0046."
@@ -1704,7 +1814,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "bio": "Mikroba antagonis dapat mendukung pencegahan, tetapi kasus aktif harus dibersihkan dulu jaringan busuknya sebelum kocor fungisida.",
     "mech": "Cabut daun tombak yang busuk, perbaiki drainase/genangan, hindari luka mekanis pada pucuk, serta tangani Oryctes dan kekurangan Boron pemicunya.",
     "chem": "Terapkan hanya setelah sanitasi jaringan busuk. Gunakan berurutan dari Konservatif (protektan ringan/oomycete) menuju Moderat dan Tinggi (tembaga bakterisida + fungisida atau anti-Phytophthora ganda).",
-    "chemicalStatus": "Opsi berjenjang pasca-sanitasi pucuk · cek drainase & Oryctes",
+    "chemicalStatus": "Opsi berjenjang pascasanitasi pucuk · cek drainase & Oryctes",
     "irac": "FRAC M03 / M01 / 28 / P07 / 4",
     "prevent": "Bibit sehat, hindari genangan pembibitan dan TBM, kurangi luka mekanis, cukupi hara Boron, dan monitor pucuk setelah hujan panjang.",
     "bioDetail": "<em>Trichoderma</em> spp. atau <em>Bacillus</em> spp. dapat dipertimbangkan sebagai pendukung preventif di pembibitan/zona perakaran setelah perbaikan drainase dan konfirmasi penyebab.",
@@ -1718,6 +1828,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Propineb 70%",
         "moaCode": "FRAC M03",
         "dose": "2 – 4 g/L air (20 g per 10 L air di pembibitan)",
+        "practicalDose": "3 – 6 sdm peres (9 – 18 sdt peres) per tangki 16 L, atau 2 sdm peres (6 sdt peres) per gembor 10 L (kemasan kantong/saset, tanpa tutup botol).",
         "applicationMethod": "Semprot/kocor pencegahan rutin pada pucuk bibit & TBM saat awal musim hujan (tidak cukup tunggal bila sudah berlendir)."
       },
       {
@@ -1727,6 +1838,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tembaga hidroksida 77% / 54%",
         "moaCode": "FRAC M01",
         "dose": "2 – 4 g/L air (kocor 200 – 300 ml larutan ke pangkal pucuk)",
+        "practicalDose": "2,5 – 5 sdm peres (7 – 14 sdt peres) per tangki 16 L, atau ±½ – 1 sdt peres per 1 L air untuk 3–5 pucuk (kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Dikocorkan ke ketiak tombak setelah jaringan busuk dibersihkan; menekan jamur sekaligus bakteri *Erwinia*."
       },
       {
@@ -1736,6 +1848,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tembaga oksida 56% (setara Cu 50%)",
         "moaCode": "FRAC M01",
         "dose": "3 – 5 g/L air atau konsentrasi 0,3 – 0,5% (kocor 200 – 500 ml/pokok)",
+        "practicalDose": "3,5 – 6 sdm peres (10 – 18 sdt peres) per tangki 16 L, atau ±1 sdt peres per 1 L air untuk 2–5 pucuk (tepung padat; gunakan sendok takar khusus).",
         "applicationMethod": "Cabut daun tombak yang membusuk lalu kucurkan larutan langsung ke lubang pangkal pucuk terinfeksi aktif."
       }
     ],
@@ -1747,6 +1860,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Propamokarb hidroklorida 722 g/L",
         "moaCode": "FRAC 28",
         "dose": "1,5 – 3 ml/L air (kocor 200 – 300 ml per bibit/pucuk TBM)",
+        "practicalDose": "1,5 – 3 sdm (5 – 9,5 sdt) atau ±2,5 – 5 tutup botol kecil (±10 ml/tutup) per tangki 16 L, atau ±½ sdt per 1 L air untuk 3–5 pucuk.",
         "applicationMethod": "Siramkan ke titik tumbuh & pangkal bibit/TBM untuk menahan infeksi awal oomycete (*Pythium/Phytophthora*)."
       },
       {
@@ -1756,6 +1870,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Fosetil-Al 80%",
         "moaCode": "FRAC P07",
         "dose": "2 – 3 g/L air (kocor/semprot tajuk & akar 300 – 500 ml/pokok)",
+        "practicalDose": "3 – 5 sdm peres (9 – 14 sdt peres) per tangki 16 L, atau ±1 sdt peres per 1 L air untuk 2–3 pokok (butiran WG kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Sistemik dua arah ke meristem dan akar; efektif bila diduga kuat serangan *Phytophthora*."
       },
       {
@@ -1765,6 +1880,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Mefenoksam 4% + Mankozeb 64%",
         "moaCode": "FRAC 4 + M03",
         "dose": "2,5 – 5 g/L air (kocor/semprot 250 – 500 ml larutan ke pucuk)",
+        "practicalDose": "4 – 8 sdm peres (12 – 22 sdt peres) per tangki 16 L, atau ±1 sdt peres per 1 L air untuk 2–4 pucuk (kemasan kantong/saset, tanpa tutup botol).",
         "applicationMethod": "Aksi ganda sistemik-kontak pada busuk pucuk progresif; wajib rotasi FRAC & koreksi drainase/Boron."
       }
     ],
@@ -1796,6 +1912,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Bacillus thuringiensis subsp. kurstaki",
         "moaCode": "IRAC 11A",
         "dose": "1 – 2 ml/L air atau 1 – 1,5 L/ha (Turing: 1 – 2 g/L air)",
+        "practicalDose": "DiPel SC: 1 – 2 sdm (3 – 6 sdt) atau ±1 – 2 tutup botol kemasan 500 ml–1 L (±15–20 ml/tutup; ±1,5–3 tutup bila botol 100 ml) per tangki 16 L. Turing WP: 1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L.",
         "applicationMethod": "Semprot sore hari ke bawah helaian daun saat larva masih kecil (instar 1–3); aman bagi musuh alami & *E. kamerunicus*."
       },
       {
@@ -1805,6 +1922,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorantraniliprol 50 g/L / Indoksakarb 150 g/L",
         "moaCode": "IRAC 28 / 22A",
         "dose": "0,5 – 1 ml/L (Prevathon) atau 1 – 2 ml/L air (Steward)",
+        "practicalDose": "Prevathon: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per tangki 16 L. Steward: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprot volume tinggi ke kanopi terserang; racun ingesti/kontak selektif Lepidoptera dengan residu rendah pada penyerbuk."
       },
       {
@@ -1814,6 +1932,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Deltametrin 25 g/L / Sipermetrin 250 g/L",
         "moaCode": "IRAC 3A",
         "dose": "0,5 – 1 ml/L air (250 – 300 ml/ha semprot atau 250 – 500 cc/ha fogging + solar)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Opsi darurat saat *outbreak* berat; lakukan malam/dini hari terarah & jauhi bunga jantan agar tidak membunuh *E. kamerunicus*."
       }
     ],
@@ -1825,6 +1944,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Abamektin 18 g/L",
         "moaCode": "IRAC 6 (Translaminar)",
         "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprot bawah pelepah TBM/TM rendah; menembus jaringan epidermis untuk larva yang berlindung di balik daun."
       },
       {
@@ -1834,6 +1954,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Emamektin benzoat 5%",
         "moaCode": "IRAC 6 (Sistemik akropetal)",
         "dose": "0,5 – 1 g/L air (8 – 15 g per tangki 16 L)",
+        "practicalDose": "±1 sdm peres (2,5 – 4 sdt peres) per tangki 16 L (butiran larut kemasan saset, tanpa tutup botol).",
         "applicationMethod": "Menghentikan nafsu makan ulat secara cepat di lapisan daun; cocok untuk instar 2–4 pada TBM/TM."
       },
       {
@@ -1843,6 +1964,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Asefat 75%",
         "moaCode": "IRAC 1B (Sistemik)",
         "dose": "Injeksi batang 10 – 15 g/pokok (TM >6 thn) atau 0,25 – 0,5 g/L (500 g/ha mist blower)",
+        "practicalDose": "Injeksi batang: 1 – 1,5 sdm peres (3 – 4,5 sdt peres) dilarutkan ke ±100–200 ml air per pokok. Mist blower: ±½ – ¾ sdm peres (1,5 – 2,5 sdt peres) per tangki 16 L.",
         "applicationMethod": "Injeksi batang paling aman bagi penyerbuk pada pohon tinggi karena racun tersirkulasi ke daun saja, bukan di udara."
       }
     ],
@@ -1874,6 +1996,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Bacillus thuringiensis subsp. kurstaki",
         "moaCode": "IRAC 11A",
         "dose": "1 – 2 ml/L air atau 1 – 1,5 L/ha (mist blower / drone)",
+        "practicalDose": "1 – 2 sdm (3 – 6 sdt) atau ±1 – 2 tutup botol kemasan 500 ml–1 L (±15–20 ml/tutup; ±1,5–3 tutup bila botol 100 ml) per tangki 16 L.",
         "applicationMethod": "Aplikasikan tepat saat generasi baru menetas & mulai memakan epidermis daun; tidak membunuh parasitoid."
       },
       {
@@ -1883,6 +2006,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorantraniliprol 50 g/L / Flubendiamid 480 g/L",
         "moaCode": "IRAC 28",
         "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprot merata pada daun sasaran; selektif terhadap Lepidoptera dan lebih aman bagi *Elaeidobius kamerunicus*."
       },
       {
@@ -1892,6 +2016,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Deltametrin 25 g/L / Lambda-sihalotrin 25 g/L",
         "moaCode": "IRAC 3A",
         "dose": "0,5 – 1 ml/L air (atau 250 – 300 ml/ha)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Opsi darurat spot berat saat ulat aktif berpindah; hindari semprot rutin karena mudah memicu ledakan ulang (*resurgence*)."
       }
     ],
@@ -1903,6 +2028,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Abamektin 18 g/L",
         "moaCode": "IRAC 6 (Translaminar)",
         "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Masuk ke jaringan mesofil daun sehingga ulat yang memakan permukaan daun tetap teracuni walau bersembunyi di kantong."
       },
       {
@@ -1912,6 +2038,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Emamektin benzoat 5%",
         "moaCode": "IRAC 6 (Translaminar kuat)",
         "dose": "0,5 – 1 g/L air (8 – 15 g per tangki 16 L)",
+        "practicalDose": "±1 sdm peres (2,5 – 4 sdt peres) per tangki 16 L (butiran larut kemasan saset, tanpa tutup botol).",
         "applicationMethod": "Semprot kanopi bawah/TBM; menghentikan aktivitas makan ulat dalam 24 jam tanpa mengganggu penyerbuk secara langsung."
       },
       {
@@ -1921,6 +2048,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Asefat 75% / 80%",
         "moaCode": "IRAC 1B (Sistemik)",
         "dose": "Injeksi batang 10 – 15 g/pokok (TM >6 thn) atau 500 g/ha (TBM mist blower)",
+        "practicalDose": "Injeksi batang: 1 – 1,5 sdm peres (3 – 4,5 sdt peres) dilarutkan ke ±100–200 ml air per pokok (kemasan kantong/botol tanpa tutup cair).",
         "applicationMethod": "Standar kebun TM tinggi: bor batang 1 lubang miring 45° (±15 cm), tuang larutan asefat agar diangkut ke daun pemakan ulat kantong."
       }
     ],
@@ -1952,6 +2080,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorantraniliprol 50 g/L",
         "moaCode": "IRAC 28",
         "dose": "1 – 2 ml/L air (kocor 3 – 5 L larutan per pokok)",
+        "practicalDose": "Per ember 5 L (1 pokok): ⅓ – ⅔ sdm (1 – 2 sdt) atau ±½ – 1 tutup botol (±10 ml/tutup). Per tangki/drum 16 L (3–5 pokok): 1 – 2 sdm atau ±1,5 – 3 tutup botol (100–250 ml).",
         "applicationMethod": "Kocorkan merata ke lorong tanah aktif & pangkal batang; profil keamanan lingkungan tinggi (terutama dekat aliran parit gambut)."
       },
       {
@@ -1961,6 +2090,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Fipronil 50 g/L",
         "moaCode": "IRAC 2B (Standar MPOB)",
         "dose": "2 – 2,5 ml/L air (atau 10 – 12,5 ml dalam 5 L air per pokok)",
+        "practicalDose": "Per ember 5 L (1 pokok): ±⅔ – ¾ sdm (2 – 2,5 sdt) atau ±1 – 1,25 tutup botol (±10 ml/tutup). Per tangki/drum 16 L (3–5 pokok): 2 – 2,5 sdm atau ±3 – 4 tutup botol kecil.",
         "applicationMethod": "Kocor pangkal batang & lubang lorong rayap; bersifat non-repellent sehingga rayap menyebarkan racun ke seluruh koloni."
       },
       {
@@ -1970,6 +2100,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorpirifos 400 g/L / 200 g/L",
         "moaCode": "IRAC 1B",
         "dose": "2 – 4 ml/L (Termiban 400 EC) atau 4 – 5 ml/L air (Dursban 200 EC)",
+        "practicalDose": "Per ember 5 L (1 pokok): Termiban ¾ – 1⅓ sdm (2 – 4 sdt / ±1 tutup botol 500 ml–1 L); Dursban ±1,5 sdm (4 – 5 sdt / ±1–1,5 tutup botol 500 ml–1 L). Per tangki 16 L: Termiban 2 – 4 sdm; Dursban 4 – 5 sdm.",
         "applicationMethod": "Kocor 3–5 L/pokok khusus pada lubang tanam sulaman atau koloni berat; opsi terakhir karena bau tajam & regulasi lingkungan ketat."
       }
     ],
@@ -1981,6 +2112,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Abamektin 18 g/L",
         "moaCode": "IRAC 6 (Penetran)",
         "dose": "1,5 – 3 ml/L air (kocor 3 – 5 L larutan per pokok)",
+        "practicalDose": "Per ember 5 L (1 pokok): ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup). Per tangki/drum 16 L (3–5 pokok): 1,5 – 3 sdm atau ±2,5 – 5 tutup botol kecil.",
         "applicationMethod": "Kocorkan di pangkal batang & tanah sekeliling leher akar untuk membasmi rayap pekerja yang menggerek jaringan lunak."
       },
       {
@@ -1990,6 +2122,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tiametoksam 350 g/L / Imidakloprid 200 g/L",
         "moaCode": "IRAC 4A (Sistemik)",
         "dose": "1 – 2 ml/L air (kocor 2 – 5 L larutan/pokok atau perendaman media sulam)",
+        "practicalDose": "Per ember 5 L (1 pokok): ⅓ – ⅔ sdm (1 – 2 sdt) atau ±½ – 1 tutup botol (±10 ml/tutup). Per tangki/drum 16 L: 1 – 2 sdm atau ±1,5 – 3 tutup botol kemasan 100–250 ml.",
         "applicationMethod": "Diserap akar bibit/TBM sekaligus menembus lorong tanah; membuat rayap pekerja menularkan efek lumpuh ke ratu sarang."
       },
       {
@@ -1999,6 +2132,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Karbosulfan 200 g/L / 5%",
         "moaCode": "IRAC 1A (Sistemik tanah)",
         "dose": "2 – 3 ml/L air kocor (3 – 5 L/pokok) atau tabur 15 – 25 g/lubang tanam",
+        "practicalDose": "Marshal 200 EC (kocor 5 L/pokok): ⅔ – 1 sdm (2 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per ember 5 L (2–3 sdm per 16 L). Marshal 5 G: 1,5 – 2 sdm peres butiran per lubang tanam.",
         "applicationMethod": "Opsi serangan akut pada tanah bukaan/gambut; aplikasikan hanya di lubang tanam atau pangkal TBM yang belum berbunga."
       }
     ],
@@ -2016,7 +2150,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "bio": "Dukung mikroba antagonis dan sanitasi biologis. Sanitasi kebun dan penunasan pelepah jauh lebih menentukan daripada penyemprotan rutin.",
     "mech": "Sanitasi tandan sakit (kubur/musnahkan), panen tepat rotasi, buang tandan tidak menyerbuk/busuk, dan tunas pelepah penahan lembap.",
     "chem": "Fungisida disemprotkan langsung ke pangkal pelepah & tandan HANYA setelah sanitasi selesai. Mulai dari Konservatif (protektan tembaga/mancozeb) ke Moderat atau Tinggi (triazol/azoksistrobin).",
-    "chemicalStatus": "Opsi berjenjang pasca-sanitasi tandan · jangan semprot rutin",
+    "chemicalStatus": "Opsi berjenjang pascasanitasi tandan · jangan semprot rutin",
     "irac": "FRAC M01 / M03 / M05 / 1 / 3 / 11",
     "prevent": "Jaga rotasi panen 7–10 hari, sanitasi tandan dan pelepah, kastrasi tepat waktu pada TBM, serta jaga kelembapan blok.",
     "bioDetail": "Uji laboratorium menunjukkan <em>Trichoderma harzianum</em> dan <em>Gliocladium fimbriatum</em> mampu menghambat <em>Marasmius palmivorus</em>; kombinasikan dengan pemangkasan sanitasi untuk menurunkan kelembapan tajuk.",
@@ -2030,6 +2164,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tembaga hidroksida 77% / Tembaga oksida 56%",
         "moaCode": "FRAC M01",
         "dose": "2 – 4 g/L air (30 – 60 g per tangki 16 L)",
+        "practicalDose": "2,5 – 5 sdm peres (7 – 14 sdt peres) per tangki 16 L (tepung padat kemasan kantong/kaleng; gunakan sendok takar khusus).",
         "applicationMethod": "Semprot preventif ke ketiak pelepah & gagang tandan pada awal musim hujan setelah tandan busuk dibuang."
       },
       {
@@ -2039,6 +2174,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Mankozeb 80%",
         "moaCode": "FRAC M03",
         "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L + perekat)",
+        "practicalDose": "3 – 5 sdm peres (9 – 14 sdt peres) per tangki 16 L (tepung kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Semprot terarah ke tandan rentan & pangkal pelepah pada blok dengan riwayat serangan ringan–sedang."
       },
       {
@@ -2048,6 +2184,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorotalonil 75%",
         "moaCode": "FRAC M05",
         "dose": "1,5 – 2 g/L air (25 – 30 g per tangki 16 L)",
+        "practicalDose": "2,5 – 3,5 sdm peres (7 – 10 sdt peres) per tangki 16 L (tepung kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Protektan daya lekat kuat saat curah hujan tinggi berkepanjangan agar spora/miselium tidak menjalar ke tandan atas."
       }
     ],
@@ -2059,6 +2196,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Metil tiofanat 70%",
         "moaCode": "FRAC 1",
         "dose": "1 – 2 g/L air (15 – 30 g per tangki 16 L)",
+        "practicalDose": "1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L (tepung kemasan saset/kantong, tanpa tutup botol).",
         "applicationMethod": "Semprot terarah ke tandan terinfeksi awal setelah sanitasi (hindari penggunaan tunggal berulang)."
       },
       {
@@ -2068,6 +2206,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Difenokonazol 250 g/L / Heksakonazol 50 g/L",
         "moaCode": "FRAC 3 (DMI)",
         "dose": "0,5 – 1 ml/L (Score) atau 1 – 2 ml/L air (Anvil)",
+        "practicalDose": "Score: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per tangki 16 L. Anvil: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprot tepat ke tandan & ketiak pelepah di pagi hari setelah embun kering untuk menghentikan miselium aktif."
       },
       {
@@ -2077,6 +2216,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Azoksistrobin 200 g/L + Difenokonazol 125 g/L",
         "moaCode": "FRAC 11 + 3",
         "dose": "1 – 1,5 ml/L air (16 – 24 ml per tangki 16 L)",
+        "practicalDose": "1 – 1,5 sdm (3 – 5 sdt) atau ±1,5 – 2,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Opsi serangan berat yang mengancam beberapa tingkatan tandan sekaligus; tetap wajib panen bersih & potong bunga busuk."
       }
     ],
@@ -2108,6 +2248,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tembaga hidroksida 77%",
         "moaCode": "FRAC M01",
         "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L)",
+        "practicalDose": "2,5 – 4 sdm peres (7 – 11 sdt peres) per tangki 16 L (tepung kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Semprot protektif tipis saat bercak awal ditemukan di *pre-nursery* atau *main-nursery*."
       },
       {
@@ -2117,6 +2258,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Propineb 70%",
         "moaCode": "FRAC M03",
         "dose": "2 – 4 g/L air (20 g per 10 L air di pembibitan)",
+        "practicalDose": "3 – 6 sdm peres (9 – 18 sdt peres) per tangki 16 L, atau 2 sdm peres (6 sdt peres) per gembor 10 L (kemasan kantong/saset, tanpa tutup botol).",
         "applicationMethod": "Semprot rutin tiap 7 hari di pembibitan (tambah perekat) untuk mencegah penularan antardaun."
       },
       {
@@ -2126,6 +2268,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Mankozeb 80%",
         "moaCode": "FRAC M03",
         "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L + perekat)",
+        "practicalDose": "3 – 5 sdm peres (9 – 14 sdt peres) per tangki 16 L (tepung kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Standar multi-site paling efektif menekan sporulasi *Curvularia* di *main-nursery* saat intensitas hujan tinggi."
       }
     ],
@@ -2137,6 +2280,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Metil tiofanat 70%",
         "moaCode": "FRAC 1",
         "dose": "1 – 2 g/L air (15 – 30 g per tangki 16 L)",
+        "practicalDose": "1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L (tepung kemasan saset/kantong, tanpa tutup botol).",
         "applicationMethod": "Rotasi sistemik awal pada bercak ringan-sedang; jangan dipakai terus-menerus tanpa selingan kontak."
       },
       {
@@ -2146,6 +2290,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Propikonazol 250 g/L / Difenokonazol 250 g/L",
         "moaCode": "FRAC 3 (DMI)",
         "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprot merata permukaan atas & bawah daun; efektif menghambat jamur *Curvularia* yang resisten kontak."
       },
       {
@@ -2155,6 +2300,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Azoksistrobin 200 g/L + Difenokonazol 125 g/L",
         "moaCode": "FRAC 11 + 3 (Terdaftar Sawit)",
         "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Opsi serangan berat; terdaftar untuk *Curvularia maculans* pembibitan sawit (interval 7–14 hari, rotasi dengan Mankozeb)."
       }
     ],
@@ -2168,9 +2314,9 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "title": "Antraknosa pembibitan",
     "type": "Penyakit",
     "confirm": "Lesi nekrotik progresif berwarna cokelat-hitam dengan tepi kuning pada bibit yang menyebar cepat saat kelembapan tinggi.",
-    "quick": "Isolasi bibit berat, kurangi kepadatan polybag, periksa kadar air penyiraman dan jangan melukai daun muda.",
+    "quick": "Isolasi bibit berat, kurangi kepadatan polybag, periksa kadar air penyiraman, dan jangan melukai daun muda.",
     "bio": "Gunakan agens hayati (*Trichoderma/Bacillus*) sebagai pendamping pencegahan bila kualitas formulasi jelas.",
-    "mech": "Sanitasi daun sakit, isolasi bibit mati pucuk, sterilkan gunting/alat pangkas dan perbaiki naungan/aerasi.",
+    "mech": "Sanitasi daun sakit, isolasi bibit mati pucuk, sterilkan gunting/alat pangkas, dan perbaiki naungan/aerasi.",
     "chem": "Lakukan rotasi ketat antara protektan kontak dan fungisida sistemik mulai dari tingkat Konservatif, Moderat, hingga Tinggi agar *Colletotrichum* tidak menjadi kebal.",
     "chemicalStatus": "Program rotasi pembibitan (Konservatif → Moderat → Tinggi)",
     "irac": "FRAC M03 / M05 / 1 / 3 / 11",
@@ -2186,6 +2332,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Propineb 70%",
         "moaCode": "FRAC M03",
         "dose": "2 – 4 g/L air (20 g per 10 L air di pembibitan)",
+        "practicalDose": "3 – 6 sdm peres (9 – 18 sdt peres) per tangki 16 L, atau 2 sdm peres (6 sdt peres) per gembor 10 L (kemasan kantong/saset, tanpa tutup botol).",
         "applicationMethod": "Semprot protektif rutin pada seluruh bedengan pembibitan + perekat sebelum penyebaran lesi meluas."
       },
       {
@@ -2195,6 +2342,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Mankozeb 80%",
         "moaCode": "FRAC M03",
         "dose": "2 – 3 g/L air (30 – 45 g per tangki 16 L)",
+        "practicalDose": "3 – 5 sdm peres (9 – 14 sdt peres) per tangki 16 L (tepung kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Semprot merata permukaan atas & bawah daun setiap 7 hari saat curah hujan tinggi."
       },
       {
@@ -2204,6 +2352,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorotalonil 75%",
         "moaCode": "FRAC M05",
         "dose": "1,5 – 2 g/L air (25 – 30 g per tangki 16 L)",
+        "practicalDose": "2,5 – 3,5 sdm peres (7 – 10 sdt peres) per tangki 16 L (tepung kemasan kantong, tanpa tutup botol).",
         "applicationMethod": "Protektan kontak berdaya tahan hujan tinggi untuk menahan ledakan konidia *Colletotrichum*."
       }
     ],
@@ -2215,6 +2364,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Metil tiofanat 70% / Karbendazim 50%",
         "moaCode": "FRAC 1",
         "dose": "1 – 2 g/L air (15 – 30 g per tangki 16 L)",
+        "practicalDose": "1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L (tepung kemasan saset/kantong, tanpa tutup botol).",
         "applicationMethod": "Sistemik awal; WAJIB dirotasi karena *Colletotrichum* cepat membentuk resistensi terhadap FRAC 1."
       },
       {
@@ -2224,7 +2374,8 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Tebukonazol 250 g/L / Difenokonazol 250 g/L",
         "moaCode": "FRAC 3 (DMI)",
         "dose": "1 – 1,5 ml/L (Folicur) atau 0,5 – 1 ml/L air (Score)",
-        "applicationMethod": "Semprot pada bibit dengan lesi aktif; bergantian dengan mankozeb/klorotalonil antar minggu."
+        "practicalDose": "Folicur: 1 – 1,5 sdm (3 – 5 sdt) atau ±1,5 – 2,5 tutup botol (±10 ml/tutup) per tangki 16 L. Score: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per tangki 16 L.",
+        "applicationMethod": "Semprot pada bibit dengan lesi aktif; bergantian dengan mankozeb/klorotalonil antarminggu."
       },
       {
         "tier": "tinggi",
@@ -2233,6 +2384,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Azoksistrobin 200 g/L + Difenokonazol 125 g/L / Piraklostrobin 5% + Metiram 55%",
         "moaCode": "FRAC 11 + 3 / M03",
         "dose": "0,5 – 1 ml/L (Amistar Top) atau 1,5 – 2 g/L air (Cabrio Top)",
+        "practicalDose": "Amistar Top: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per tangki 16 L. Cabrio Top WG: 2,5 – 3,5 sdm peres (7 – 10 sdt peres) per tangki 16 L (kemasan saset).",
         "applicationMethod": "Opsi serangan progresif berat untuk menekan kematian bibit (maks. 2 kali berurutan lalu kembali ke kontak)."
       }
     ],
@@ -2264,6 +2416,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Bacillus thuringiensis subsp. kurstaki",
         "moaCode": "IRAC 11A (Rekomendasi PPKS)",
         "dose": "1 – 2 ml/L air atau 1 – 1,5 L/ha",
+        "practicalDose": "1 – 2 sdm (3 – 6 sdt) atau ±1 – 2 tutup botol kemasan 500 ml–1 L (±15–20 ml/tutup; ±1,5–3 tutup bila botol 100 ml) per tangki 16 L.",
         "applicationMethod": "Semprot terarah ke bunga betina & tandan terserang; aman 100% terhadap kumbang penyerbuk *E. kamerunicus*."
       },
       {
@@ -2273,6 +2426,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorantraniliprol 50 g/L",
         "moaCode": "IRAC 28",
         "dose": "1 – 2 ml/L air (atau 600 ml/ha)",
+        "practicalDose": "1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprot volume tinggi langsung ke tandan berlarva aktif; jauh lebih selektif terhadap penyerbuk dibanding piretroid."
       },
       {
@@ -2282,7 +2436,8 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Deltametrin 25 g/L / Sipermetrin 250 g/L",
         "moaCode": "IRAC 3A",
         "dose": "1 – 2 ml/L (Decis 25 EC) atau 0,5 – 1 ml/L air (Cyperin 250 EC)",
-        "applicationMethod": "Hanya spot spraying terarah ke tandan terinfeksi berat; hindari keras menyemprot ke arah bunga jantan."
+        "practicalDose": "Decis: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L. Cyperin: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per tangki 16 L.",
+        "applicationMethod": "Hanya spot spraying terarah ke tandan terinfeksi berat; hindari menyemprot ke arah bunga jantan."
       }
     ],
     "systemicBrands": [
@@ -2293,6 +2448,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Abamektin 18 g/L",
         "moaCode": "IRAC 6 (Translaminar)",
         "dose": "0,5 – 1 ml/L air (8 – 16 ml per tangki 16 L)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprot terarah ke sela spikelet tandan agar menembus jaringan permukaan brondolan tempat ulat muda berlindung."
       },
       {
@@ -2302,6 +2458,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Emamektin benzoat 5%",
         "moaCode": "IRAC 6 (Penetran kuat)",
         "dose": "0,5 – 1 g/L air (8 – 15 g per tangki 16 L)",
+        "practicalDose": "±1 sdm peres (2,5 – 4 sdt peres) per tangki 16 L (butiran larut kemasan saset, tanpa tutup botol).",
         "applicationMethod": "Efektif menghentikan aktivitas makan ulat di sela tandan rapat setelah tandan busuk dibersihkan."
       },
       {
@@ -2311,6 +2468,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Fipronil 50 g/L",
         "moaCode": "IRAC 2B (Sistemik lokal)",
         "dose": "1 – 2 ml/L air (semprot khusus tandan sakit / tumpukan buah busuk sanitasi)",
+        "practicalDose": "1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L (±1–1,5 tutup botol besar 500 ml).",
         "applicationMethod": "Opsi terakhir hanya untuk tandan/tumpukan sanitasi; SANGAT TOKSIK bagi *Elaeidobius kamerunicus* jika mengenai bunga jantan."
       }
     ],
@@ -2331,7 +2489,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "chemicalStatus": "Umpan oral berjenjang + integrasi predator Tyto alba",
     "irac": "Antikoagulan Generasi I → II (Non-IRAC)",
     "prevent": "Monitoring keratan buah/bunga rutin, pemeliharaan kotak sarang *Tyto alba*, dan hentikan pengumpanan segera saat konsumsi umpan <20%.",
-    "bioDetail": "Konservasi <em>Tyto alba</em> efektif menekan <em>Rattus tiomanicus</em> secara berkelanjutan; PPKS juga menguji biorodentisida <em>Sarcocystis singaporensis</em> untuk blok yang membutuhkan keamanan non-target tinggi.",
+    "bioDetail": "Konservasi <em>Tyto alba</em> efektif menekan <em>Rattus tiomanicus</em> secara berkelanjutan; PPKS juga menguji biorodentisida <em>Sarcocystis singaporensis</em> untuk blok yang membutuhkan keamanan nontarget tinggi.",
     "chemContact": "Umpan ingestif berjenjang diletakkan di piringan atau ketiak pelepah bawah dengan sarung tangan agar bau manusia tidak membuat tikus jera umpan.",
     "chemSystemic": "Mekanisme penetralan antikoagulan bekerja secara sistemik di darah tikus (menghambat Vitamin K epoxide reductase): mulai dari multi-feed generasi I yang rendah keracunan sekunder, hingga single-feed generasi II untuk kasus resistensi.",
     "contactBrands": [
@@ -2342,6 +2500,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Kumatetralil 0,75% (Antikoagulan Gen. I · multi-feed)",
         "moaCode": "Antikoagulan Gen. I",
         "dose": "Campur 1 : 19 umpan (20 g + 380 g beras/jagung + 4 ml minyak); pasang 20 – 40 g umpan/titik (5 – 10 titik/ha atau 0,5 – 1 kg/ha)",
+        "practicalDose": "Serbuk TP: ±2 sdm peres (6 sdt peres) serbuk dicampur ±2 gelas (380 g) beras/jagung + ±1 sdt minyak goreng; letakkan 1,5 – 3 sdm umpan per titik (bila Wax Block: 1–2 blok/pokok).",
         "applicationMethod": "Letakkan di piringan/pasar pikul; lebih aman risiko keracunan sekunder terhadap burung hantu *Tyto alba*."
       },
       {
@@ -2351,6 +2510,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Bromadiolon 0,005% (Antikoagulan Gen. II)",
         "moaCode": "Antikoagulan Gen. II",
         "dose": "1 – 2 blok (15 – 30 g) per pokok terserang (total 0,8 – 1,5 kg/ha)",
+        "practicalDose": "Umpan blok siap pakai (±15 g/blok): langsung pasang 1–2 blok per pokok tanpa takaran sendok, tangki air, atau tutup botol (pakai sarung tangan).",
         "applicationMethod": "Pasang 1 blok per titik bergejala, periksa dan ganti umpan habis setiap 3–5 hari selama maksimal 3 rotasi."
       },
       {
@@ -2360,6 +2520,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Brodifakum 0,005% (Antikoagulan Gen. II · single-feed)",
         "moaCode": "Antikoagulan Gen. II (Poten)",
         "dose": "1 blok per pokok bergejala: 0,6 – 1 kg/ha (Klerat) atau 1 – 2 kg/ha (Petrokum)",
+        "practicalDose": "Umpan blok siap pakai (±10–15 g/blok): langsung pasang 1 blok per pokok bergejala di piringan tanpa perlu dilarutkan atau ditakar sendok.",
         "applicationMethod": "Gunakan saat serangan >5% pokok/ha; wajib sarung tangan, hentikan bila makan umpan <20% & kumpulkan bangkai tikus."
       }
     ],
@@ -2371,6 +2532,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Kumatetralil (eliminasi cepat di hati, rendah residu predator)",
         "moaCode": "Penetralan Gen. I",
         "dose": "0,5 – 1 kg umpan jadi/ha (evaluasi tiap 3 hari selama 2 – 3 minggu)",
+        "practicalDose": "Untuk 1 kg umpan jadi: ±5 sdm peres (50 g) serbuk TP dicampur ±950 g beras/jagung + ±2 sdm minyak; pasang ±2 sdm (20–30 g) per titik (25–35 titik/ha).",
         "applicationMethod": "Pilihan penetralan blok yang ramah *Tyto alba*; membutuhkan makan berulang namun risiko racun sekunder paling rendah."
       },
       {
@@ -2380,6 +2542,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Bromadiolon 0,005% (kerja sistemik pembekuan 4 – 7 hari)",
         "moaCode": "Penetralan Gen. II",
         "dose": "1 kg/ha (1 – 2 blok di piringan tiap pokok terindikasi, ulang hari ke-4 & ke-8)",
+        "practicalDose": "Umpan blok siap pakai: ±65–70 blok/ha (pasang 1–2 blok per pokok terindikasi, tidak perlu dilarutkan dalam tangki air).",
         "applicationMethod": "Rotasikan ke Bromadiolon jika blok mengalami penurunan respons terhadap umpan kumatetralil."
       },
       {
@@ -2389,6 +2552,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Flokumafen 0,005% / Brodifakum 0,005%",
         "moaCode": "Penetralan Gen. II (Single-Feed)",
         "dose": "0,5 – 1 kg/ha (1 blok per titik di jalur pasar pikul & pangkal pelepah)",
+        "practicalDose": "Umpan blok siap pakai (±4 g Storm atau ±10–15 g Klerat per blok): pasang langsung 1–2 blok per titik aktif dengan sarung tangan.",
         "applicationMethod": "Penuntasan blok merah dengan tikus resisten (*single-feed*); siapkan Vitamin K1 sebagai antidot darurat medis & wajib sapu bangkai."
       }
     ],
@@ -2401,12 +2565,12 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
     "optId": "rhabdocelus",
     "title": "Rhabdocelus obscurus / penggerek tandan",
     "type": "Hama",
-    "confirm": "Ditemukan gerekan larva pada buah, spikelet dan tangkai tandan; pola ini menjadi pembeda utama dari kerusakan Tirathaba yang lebih terfokus pada buah.",
+    "confirm": "Ditemukan gerekan larva pada buah, spikelet, dan tangkai tandan; pola ini menjadi pembeda utama dari kerusakan Tirathaba yang lebih terfokus pada buah.",
     "quick": "Sanitasi tandan terserang berat (potong & musnahkan/kubur), koleksi larva/kumbang moncong untuk konfirmasi, dan pangkas gulma lembap.",
     "bio": "Belum ada agen hayati standar spesifik *R. obscurus*; fokus utama adalah menurunkan kelembapan mikro dan sanitasi sumber berkembang biak.",
-    "mech": "Perbaiki penunasan, pengendalian gulma, kastrasi sesuai fase dan sanitasi tandan busuk karena PPKS menempatkan sanitasi sebagai prioritas sebelum penyemprotan.",
+    "mech": "Perbaiki penunasan, pengendalian gulma, kastrasi sesuai fase, dan sanitasi tandan busuk karena PPKS menempatkan sanitasi sebagai prioritas sebelum penyemprotan.",
     "chem": "Sesuai panduan PPKS 2025, pengendalian kimia adalah langkah reaktif **setelah** sanitasi tandan terserang berat selesai. Terapkan secara terarah ke tandan & tumpukan buah sanitasi mulai dari kelas Konservatif menuju Moderat atau Tinggi sesuai SOP kebun.",
-    "chemicalStatus": "Reaktif pasca-sanitasi tandan (Konservatif → Moderat → Tinggi) · cek SOP kebun",
+    "chemicalStatus": "Reaktif pascasanitasi tandan (Konservatif → Moderat → Tinggi) · cek SOP kebun",
     "irac": "IRAC 3A / 4A / 2B / 1B / 1A",
     "prevent": "Kultur teknis disiplin (pruning bersih, kastrasi TBM), sanitasi tandan lewat matang/busuk, dan surveilans terutama di dataran agak tinggi/lembap.",
     "bioDetail": "Belum ditetapkan agen mikroba tunggal baku untuk <em>R. obscurus</em> pada sawit; pastikan kondisi kebun tidak lembap berlebih dengan penunasan teratur dan pembuangan buah busuk.",
@@ -2420,7 +2584,8 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Deltametrin 25 g/L",
         "moaCode": "IRAC 3A",
         "dose": "0,5 – 1 ml/L air (semprot terarah ke tandan & tangkai terindikasi)",
-        "applicationMethod": "Semprot terarah ke tandan yang baru menunjukkan gerekan awal pasca-sanitasi; hindari mengenai bunga jantan mekar."
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
+        "applicationMethod": "Semprot terarah ke tandan yang baru menunjukkan gerekan awal pascasanitasi; hindari mengenai bunga jantan mekar."
       },
       {
         "tier": "moderat",
@@ -2429,6 +2594,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Sipermetrin 250 g/L / Alfa-sipermetrin 50 g/L",
         "moaCode": "IRAC 3A",
         "dose": "1 – 2 ml/L (Ripcord 50 EC) atau 0,5 – 1 ml/L air (Cyperin 250 EC)",
+        "practicalDose": "Ripcord: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L. Cyperin: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Semprotkan langsung ke celah spikelet tandan & tangkai yang bergejala kotoran basah/*frass* kumbang moncong."
       },
       {
@@ -2438,6 +2604,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Klorpirifos 200 g/L / Klorpirifos 530 g/L + Sipermetrin 55 g/L",
         "moaCode": "IRAC 1B + 3A",
         "dose": "1,5 – 2 ml/L air (25 – 32 ml per tangki 16 L)",
+        "practicalDose": "1,5 – 2 sdm (5 – 6 sdt) atau ±1,5 – 2 tutup botol kemasan 500 ml–1 L (±15–20 ml/tutup; ±2,5–3 tutup bila botol 100–250 ml) per tangki 16 L.",
         "applicationMethod": "Opsi reaktif keras hanya pada spot tandan berat & penyemprotan tumpukan buah busuk sanitasi; jauhkan dari bunga jantan & wajib APD."
       }
     ],
@@ -2449,6 +2616,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Imidakloprid 200 g/L",
         "moaCode": "IRAC 4A (Sistemik)",
         "dose": "0,5 – 1 ml/L air (semprot terarah ke tangkai & pangkal tandan)",
+        "practicalDose": "½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Aplikasi terarah khusus pada tangkai tandan TBM/TM muda terserang; hindari bunga jantan mekar untuk menjaga *E. kamerunicus*."
       },
       {
@@ -2458,6 +2626,7 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Fipronil 50 g/L",
         "moaCode": "IRAC 2B (Sistemik lokal)",
         "dose": "1 – 2 ml/L air (semprot terarah ke tandan sakit & sarang tandan afkir)",
+        "practicalDose": "1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Menembus jaringan tangkai tandan dan mematikan imago/larva di tumpukan sanitasi buah busuk."
       },
       {
@@ -2467,13 +2636,182 @@ export const HAMA_TREATMENT_DATA: HamaTreatmentCard[] = [
         "activeIngredient": "Karbosulfan 200 g/L",
         "moaCode": "IRAC 1A (Sistemik kuat)",
         "dose": "1,5 – 2 ml/L air (semprot terarah pangkal tandan & tangkai)",
+        "practicalDose": "1,5 – 2 sdm (5 – 6 sdt) atau ±2,5 – 3 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L.",
         "applicationMethod": "Hanya untuk serangan tangkai tandan berat dalam SOP kebun resmi berlabel; wajib patuhi interval panen (PHI) & rotasi IRAC."
       }
     ],
-    "chemCaution": "Prioritas utama tetap sanitasi tandan rusak, penunasan standar, pengendalian gulma, kastrasi rutin dan penurunan kelembapan mikro sebelum aplikasi kimia.",
+    "chemCaution": "Prioritas utama tetap sanitasi tandan rusak, penunasan standar, pengendalian gulma, kastrasi rutin, dan penurunan kelembapan mikro sebelum aplikasi kimia.",
     "moa": "Rotasikan IRAC 3A, 4A, 2B, atau 1A/1B pada spot reaktif sesuai SOP kebun & verifikasi label lokal.",
     "evidence": "Kuat untuk gejala, faktor predisposisi, dan strategi sanitasi dari PPKS 2025; acuan insektisida kumbang penggerek tandan mengikuti praktik SOP perkebunan.",
     "sources": "Prasetyo & Pradana, Warta PPKS 30(2), 2025, 82–97, DOI 10.22302/iopri.war.warta.v30i2.207."
+  },
+  {
+    "optId": "layu_fusarium",
+    "title": "Layu Fusarium (Fusarium oxysporum f. sp. elaeidis)",
+    "type": "Penyakit",
+    "confirm": "Ditemukan diskolorasi cokelat-kemerahan pada berkas pembuluh (xilem) di pangkal pelepah/batang disertai klorosis dan pengeringan pelepah asimetris (kronis) atau layu mendadak (akut), serta bebas dari tanda utama Ganoderma.",
+    "quick": "Karantina pohon atau blok suspek, jangan memindahkan tanah maupun memakai alat panen ke pohon sehat tanpa disinfeksi, ambil foto penampang berkas pembuluh ber-GPS, dan segera lapor ke Badan Karantina / PPL / PPKS.",
+    "bio": "Gunakan bahan tanam DxP toleran/resisten bersertifikat serta aplikasi agen antagonis *Trichoderma* spp. di zona perakaran secara preventif (bukan kuratif bagi pohon sudah terinfeksi xilem).",
+    "mech": "Eradikasi tuntas pohon terkonfirmasi positif (bongkar bonggol & musnahkan/bakar terisolasi sesuai protokol karantina), sterilkan alat potong dengan disinfektan, cegah aliran air permukaan antarpiringan, dan hindari pelukaan akar.",
+    "chem": "**Peringatan tegas:** Fungisida **tidak dapat menyembuhkan** pohon sawit yang pembuluh xilemnya sudah terinfeksi *F. oxysporum* f. sp. *elaeidis*. Kandidat kimia di bawah BUKAN pengobatan pohon kebun dewasa, melainkan terbatas pada protokol fitosanitasi benih/kecambah, sterilisasi alat/lubang bongkar, dan proteksi preventif media nursery resmi.",
+    "chemicalStatus": "TIDAK ADA obat kuratif xilem · Terbatas pada sanitasi karantina & perlakuan benih",
+    "irac": "FRAC M01 / M03 / M05 / 1 / 3",
+    "prevent": "Gunakan hanya benih/kecambah bersertifikat bebas OPTK A1, patuhi ketat karantina masuknya serbuk sari/plasma nutfah asing, jaga keseimbangan kalium (K), dan hindari pemindahan tanah antarblok.",
+    "bioDetail": "Riset CIRAD, MPOB, dan PPKS menempatkan ketahanan genetik material tanam sebagai pertahanan utama di kawasan endemik. Aplikasi preventif <em>Trichoderma harzianum</em>, <em>T. asperellum</em>, dan mikoriza membantu menekan populasi inokulum di tanah nursery/lubang tanam.",
+    "chemContact": "Fungisida kontak berbasis tembaga/ditiokarbamat digunakan terbatas untuk disinfeksi permukaan alat, penutupan luka potong, atau protektan permukaan media nursery—tidak menembus pembuluh xilem kayu.",
+    "chemSystemic": "Fungisida sistemik golongan benzimidazol atau triazol dalam literatur sawit terbatas pada perlakuan perendaman/infiltrasi benih karantina atau kocor preventif media polybag, bukan kuratif pada pohon sakit di lapangan.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Nordox 56 WP / Kocide 77 WP",
+        "activeIngredient": "Tembaga oksida 56% / Tembaga hidroksida 77%",
+        "moaCode": "FRAC M01",
+        "dose": "3 – 4 g/L air (disinfeksi alat/permukaan bekas bongkar atau kocor media lokal)",
+        "practicalDose": "Per ember/tangki 16 L: 3,5 – 5 sdm peres (10 – 14 sdt peres). Per 1 L air (disinfeksi alat): ±1 sdt peres (tepung padat; pakai sendok takar khusus).",
+        "applicationMethod": "Untuk sterilisasi permukaan alat kerja, luka pangkal, dan sanitasi zona lubang bekas pembongkaran (bukan semprot tajuk kuratif)."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Dithane M-45 80 WP",
+        "activeIngredient": "Mankozeb 80%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 3 g/L air (kocor atau campur media proteksi benih/nursery)",
+        "practicalDose": "3 – 5 sdm peres (9 – 14 sdt peres) per tangki/gembor 16 L, atau ±¾ sdt peres per 1 L air (tepung kemasan kantong, tanpa tutup botol).",
+        "applicationMethod": "Protektan permukaan media pembibitan/benih dalam protokol sanitasi preventif."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Daconil 75 WP",
+        "activeIngredient": "Klorotalonil 75%",
+        "moaCode": "FRAC M05",
+        "dose": "2 g/L air (aplikasi terbatas media pembibitan sesuai SOP)",
+        "practicalDose": "3 – 3,5 sdm peres (9 – 10 sdt peres) per tangki 16 L, atau ±½ – ¾ sdt peres per 1 L air (kemasan kantong, tanpa tutup botol).",
+        "applicationMethod": "Protektan multi-site spektrum luas khusus pencegahan permukaan di area karantina/nursery."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Topsin-M 70 WP",
+        "activeIngredient": "Metil tiofanat 70%",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 g/L air (kocor media pembibitan sesuai SOP karantina)",
+        "practicalDose": "1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L, atau ±⅓ – ½ sdt peres per 1 L air (tepung kemasan saset/kantong, tanpa tutup botol).",
+        "applicationMethod": "Aplikasi preventif terbatas pada media polybag/kecambah di bawah pengawasan petugas teknis."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Bavistin 50 WP / Derosal 500 SC",
+        "activeIngredient": "Karbendazim 50% / 500 g/L",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 g/L atau 1 – 2 ml/L air (perlakuan benih/kocor media polybag)",
+        "practicalDose": "Bavistin WP: 1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L. Derosal SC: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L.",
+        "applicationMethod": "Digunakan pada protokol fitosanitasi benih/media nursery; tidak menyembuhkan infeksi vaskular pohon dewasa."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Folicur 250 EW / Score 250 EC",
+        "activeIngredient": "Tebukonazol 250 g/L / Difenokonazol 250 g/L",
+        "moaCode": "FRAC 3 (DMI)",
+        "dose": "1 ml/L air (khusus protokol perlakuan benih/sanitasi nursery resmi)",
+        "practicalDose": "±1 sdm (3 sdt) atau ±1,5 tutup botol kemasan 100–250 ml (±10 ml/tutup) per tangki 16 L (untuk 1 L air rendam benih: ±⅕ sdt / 20 tetes).",
+        "applicationMethod": "Hanya sesuai SOP karantina/perlakuan benih berlabel; wajib disertai pemusnahan pohon positif lapang."
+      }
+    ],
+    "chemCaution": "*F. oxysporum* f. sp. *elaeidis* adalah OPT Karantina Golongan A1 di Indonesia. Dilarang melakukan pengobatan mandiri tanpa uji lab resmi karena spora istirahat (*chlamydospore*) bertahan sangat lama di tanah.",
+    "moa": "FRAC M01/M03/M05 dan FRAC 1/3 hanya untuk fitosanitasi benih, media, atau alat sesuai SOP karantina.",
+    "evidence": "Kuat secara global (Flood 2006; Corley & Tinker; CIRAD/MPOB) bahwa ketahanan genetik dan biosekuriti karantina adalah kunci utama.",
+    "sources": "Flood, Phytopathology 96(6), 2006, 660–662, DOI 10.1094/PHYTO-96-0660; Corley & Tinker, The Oil Palm."
+  },
+  {
+    "optId": "penyakit_tajuk",
+    "title": "Penyakit Tajuk (Crown Disease)",
+    "type": "Penyakit",
+    "confirm": "Pelepah muda/tombak membengkok tajam di tengah rachis disertai anak daun kerdil atau terpilin pada bibit tua atau TBM 1–3 tahun, tanpa potongan V maupun lubang gerekan Oryctes.",
+    "quick": "Tandai pohon TBM bergejala, periksa ada tidaknya pembusukan basah sekunder pada lipatan tombak, dan hentikan pemupukan Nitrogen (N) dosis berlebih pada blok tersebut.",
+    "bio": "Tidak dibutuhkan agens hayati khusus untuk kelainan genetik ringan karena mayoritas pohon pulih sendiri; *Trichoderma* spp. di piringan mendukung kesehatan akar TBM.",
+    "mech": "Seleksi ketat (culling) bibit abnormal di pembibitan sebelum tanam lapang. Di kebun TBM: pertahankan pelepah bengkok yang masih hijau agar fotosintesis berlanjut, bersihkan hanya jaringan tombak busuk akibat infeksi sekunder berat, dan sisip ulang hanya untuk pohon kerdil kronis (>3–4 tahun tetap gagal pulih).",
+    "chem": "**Fungisida tidak mengoreksi penyebab genetik.** Opsi kimia di bawah HANYA dipakai bila terjadi **pembusukan basah/infeksi jamur sekunder** yang mengancam titik tumbuh di tikungan pelepah muda.",
+    "chemicalStatus": "Hanya untuk infeksi jamur sekunder pada lipatan tombak · kurangi N berlebih",
+    "irac": "FRAC M01 / M03 / 1 / 3",
+    "prevent": "Gunakan kecambah bersertifikat dari tetua DxP yang lolos seleksi bebas Crown Disease (PPKS/produsen benih resmi), sortir ketat di main nursery, dan terapkan pemupukan N berimbang pada TBM.",
+    "bioDetail": "Studi genetika dan agronomi (Blaak 1970; Breure & Soebagjo 1991) menunjukkan predisposisi diwariskan secara genetik (gen resesif/epistasis). Pengendalian utama adalah pemuliaan tetua toleran dan manajemen hara N berimbang, bukan agens hayati kuratif.",
+    "chemContact": "Fungisida kontak (Tembaga/Propineb/Mankozeb) melindungi jaringan muda yang terlipat agar cendawan saprofit/sekunder tidak memperparah kebusukan saat musim hujan.",
+    "chemSystemic": "Fungisida sistemik benzimidazol (Metil tiofanat/Karbendazim) atau triazol digunakan terarah ke pangkal tombak hanya bila pembusukan sekunder sudah masuk ke sela jaringan muda.",
+    "contactBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Kocide 77 WP / Nordox 56 WP",
+        "activeIngredient": "Tembaga hidroksida 77% / Tembaga oksida 56%",
+        "moaCode": "FRAC M01",
+        "dose": "2 – 3 g/L air (semprot/kocor ringan ke lipatan tombak berbusuk sekunder)",
+        "practicalDose": "2,5 – 4 sdm peres (7 – 11 sdt peres) per tangki 16 L, atau ±½ – ¾ sdt peres per 1 L air untuk beberapa pucuk (tepung padat; pakai sendok takar khusus).",
+        "applicationMethod": "Melindungi lipatan daun muda dari pembusukan jamur maupun bakteri sekunder saat curah hujan tinggi."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Antracol 70 WP",
+        "activeIngredient": "Propineb 70%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 3 g/L air + perekat (interval 10 – 14 hari bila gejala busuk aktif)",
+        "practicalDose": "3 – 5 sdm peres (9 – 14 sdt peres) per tangki 16 L (tepung kemasan kantong/saset, tanpa tutup botol).",
+        "applicationMethod": "Semprot terarah ke tajuk TBM yang mengalami nekrosis sekunder pada pelepah membengkok."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Dithane M-45 80 WP",
+        "activeIngredient": "Mankozeb 80%",
+        "moaCode": "FRAC M03",
+        "dose": "2 – 4 g/L air (semprot/kocor terarah ke pangkal tombak)",
+        "practicalDose": "3 – 6 sdm peres (9 – 18 sdt peres) per tangki 16 L, atau ±1 sdt peres per 1 L air (tepung kemasan kantong, tanpa tutup botol).",
+        "applicationMethod": "Aplikasi terarah bila terjadi infeksi sekunder *Curvularia/Fusarium* saprofitik pada jaringan muda yang rusak."
+      }
+    ],
+    "systemicBrands": [
+      {
+        "tier": "konservatif",
+        "tierLabel": "Konservatif",
+        "brandName": "Topsin-M 70 WP",
+        "activeIngredient": "Metil tiofanat 70%",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 g/L air (kocor/semprot terarah ke mahkota muda bergejala busuk)",
+        "practicalDose": "1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L (tepung kemasan saset/kantong, tanpa tutup botol).",
+        "applicationMethod": "Menekan perkembangan jamur sekunder di dalam lipatan daun muda yang belum terbuka penuh."
+      },
+      {
+        "tier": "moderat",
+        "tierLabel": "Moderat",
+        "brandName": "Derosal 500 SC / Bavistin 50 WP",
+        "activeIngredient": "Karbendazim 500 g/L / 50%",
+        "moaCode": "FRAC 1",
+        "dose": "1 – 2 ml/L atau 1 – 2 g/L air (spot pucuk TBM · maks. 2 kali berurutan)",
+        "practicalDose": "Derosal SC: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L. Bavistin WP: 1,5 – 3 sdm peres (5 – 9 sdt peres) per tangki 16 L.",
+        "applicationMethod": "Standar kebun untuk menahan perluasan busuk sekunder pada lipatan pelepah muda sebelum mengering."
+      },
+      {
+        "tier": "tinggi",
+        "tierLabel": "Tinggi",
+        "brandName": "Score 250 EC / Anvil 50 SC",
+        "activeIngredient": "Difenokonazol 250 g/L / Heksakonazol 50 g/L",
+        "moaCode": "FRAC 3 (DMI)",
+        "dose": "0,5 – 1 ml/L (Score) atau 1 – 2 ml/L air (Anvil)",
+        "practicalDose": "Score: ½ – 1 sdm (1,5 – 3 sdt) atau ±1 – 1,5 tutup botol (±10 ml/tutup) per tangki 16 L. Anvil: 1 – 2 sdm (3 – 6 sdt) atau ±1,5 – 3 tutup botol (±10 ml/tutup) per tangki 16 L.",
+        "applicationMethod": "Opsi lanjutan hanya pada kasus nekrosis sekunder progresif yang mengancam titik tumbuh; rotasikan dengan kontak FRAC M03."
+      }
+    ],
+    "chemCaution": "Sebagian besar pohon bergejala Crown Disease ringan–sedang akan sembuh sendiri setelah umur >3–4 tahun. Hindari penyemprotan fungisida rutin tanpa tanda busuk aktif dan pastikan dosis Nitrogen tidak berlebihan.",
+    "moa": "Rotasi kontak FRAC M01/M03 dengan sistemik FRAC 1 atau FRAC 3 hanya saat infeksi sekunder aktif.",
+    "evidence": "Kuat untuk etiologi genetik-fisiologis & pemulihan alami (Blaak 1970; Breure & Soebagjo 1991; Corley & Tinker; PPKS).",
+    "sources": "Blaak, Euphytica 19(1), 1970, DOI 10.1007/BF01904661; Breure & Soebagjo, Euphytica 54(1), 1991, DOI 10.1007/BF00037526; Corley & Tinker, The Oil Palm."
   }
 ];
 
@@ -2530,19 +2868,31 @@ export const HAMA_COMPARISON_ROWS: HamaComparisonRow[] = [
     "Bercak daun berat pada bibit",
     "Hara dapat memperberat tetapi bukan diagnosis utama",
     "Curvularia / antraknosa pembibitan",
-    "Cek umur bibit, pola epidemi, kebasahan daun dan bentuk lesi. Bila mortalitas naik, lakukan konfirmasi patogen dan evaluasi sistem penyiraman."
+    "Cek umur bibit, pola epidemi, kebasahan daun, dan bentuk lesi. Bila mortalitas naik, lakukan konfirmasi patogen dan evaluasi sistem penyiraman."
   ],
   [
     "Buah/tandan berlubang disertai frass",
     "Bukan gejala utama defisiensi",
     "Tirathaba spp. atau Rhabdocelus obscurus",
-    "Tirathaba terutama merusak bunga/buah, sedangkan R. obscurus dapat menggerek buah, spikelet dan tangkai tandan. Cari larva dan pola gerekan."
+    "Tirathaba terutama merusak bunga/buah, sedangkan R. obscurus dapat menggerek buah, spikelet, dan tangkai tandan. Cari larva dan pola gerekan."
   ],
   [
     "Buah atau bunga jantan tampak dikerat",
     "Bukan gejala hara",
     "Tikus",
     "Bekas keratan/gigitan khas dan jejak aktivitas mendukung diagnosis. Gunakan sensus blok sebelum program pengendalian."
+  ],
+  [
+    "Pelepah menguning-kering asimetris satu sisi + garis cokelat di xilem tangkai",
+    "Bukan defisiensi N/Mg tunggal",
+    "Layu Fusarium (F. oxysporum f. sp. elaeidis · OPTK A1)",
+    "Belah pangkal rachis untuk mengecek diskolorasi cokelat-kemerahan pada berkas pembuluh dan pastikan tidak ada basidiokarp Ganoderma; segera lapor petugas karantina/PPL."
+  ],
+  [
+    "Pelepah muda TBM membengkok tajam di tengah rachis + anak daun terpilin",
+    "Dugaan B rendah (hook/crinkle)",
+    "Penyakit Tajuk (Crown Disease)",
+    "Pada Penyakit Tajuk, tengah rachis melengkung ke bawah dan kasus ringan sering pulih setelah umur >3–4 tahun; bedakan dari potongan V Oryctes."
   ]
 ];
 
@@ -2581,7 +2931,7 @@ export const VALIDASI_CHECKPOINTS = [
 export const SCIENTIFIC_AUDIT_SUMMARY = [
   {
     title: "Defisiensi hara.",
-    detail: "Gejala visual dipertahankan sebagai skrining. Fosfor dan beberapa mikronutrien memiliki spesifisitas visual rendah, sehingga tidak boleh diputuskan hanya dari warna/bentuk daun. Analisis daun, tanah, pola blok dan riwayat pemupukan tetap menjadi bukti utama.",
+    detail: "Gejala visual dipertahankan sebagai skrining. Fosfor dan beberapa mikronutrien memiliki spesifisitas visual rendah, sehingga tidak boleh diputuskan hanya dari warna/bentuk daun. Analisis daun, tanah, pola blok, dan riwayat pemupukan tetap menjadi bukti utama.",
   },
   {
     title: "Skor diagnosis.",
@@ -2589,7 +2939,7 @@ export const SCIENTIFIC_AUDIT_SUMMARY = [
   },
   {
     title: "Hama & penyakit.",
-    detail: "Daftar ditambah dengan Curvularia/bercak daun nursery, antraknosa nursery, Tirathaba spp., tikus, dan Rhabdocelus obscurus berdasarkan bukti Indonesia/Asia Tenggara yang dapat ditelusuri.",
+    detail: "Daftar mencakup 15 OPT utama termasuk Curvularia/bercak daun nursery, antraknosa nursery, Tirathaba spp., tikus, Rhabdocelus obscurus, Layu Fusarium (OPTK A1), serta Penyakit Tajuk (Crown Disease) berdasarkan bukti ilmiah yang dapat ditelusuri.",
   },
   {
     title: "Pengendalian kimia.",
@@ -2625,7 +2975,10 @@ export const VALIDASI_REFERENCES: string[] = [
   "MPOB TT No. 670 (2020). <em>PCR Marker (Mar-M) for Detection of Marasmius palmivorus Causing Bunch Rot Disease of Oil Palm</em>. Digunakan untuk penguatan diagnosis etiologis penyakit tandan.",
   "Sitompul, S.K. & Sinaga, M.S. (2013). <em>Evaluasi Keefektifan Penghambatan Beberapa Agens Biokontrol terhadap Pertumbuhan Marasmius palmivorus Sharples</em>. IPB Repository. Bukti yang digunakan hanya sebagai data in vitro, bukan rekomendasi lapang baku.",
   "Fungicide Resistance Action Committee (FRAC). <em>FRAC Code List 2026</em>. Digunakan untuk klasifikasi kelompok cara kerja fungisida dan prinsip rotasi resistensi.",
-  "Insecticide Resistance Action Committee (IRAC). <em>Mode of Action Classification</em>. Digunakan untuk klasifikasi IRAC bahan aktif insektisida dan prinsip rotasi cara kerja."
+  "Insecticide Resistance Action Committee (IRAC). <em>Mode of Action Classification</em>. Digunakan untuk klasifikasi IRAC bahan aktif insektisida dan prinsip rotasi cara kerja.",
+  "Flood, J. (2006). A review of Fusarium wilt of oil palm caused by <em>Fusarium oxysporum</em> f. sp. <em>elaeidis</em>. <em>Phytopathology, 96</em>(6), 660–662. DOI: 10.1094/PHYTO-96-0660.",
+  "Blaak, G. (1970). Epistasis for crown disease in the oil palm (<em>Elaeis guineensis</em> Jacq.). <em>Euphytica, 19</em>(1), 22–24. DOI: 10.1007/BF01904661.",
+  "Breure, C.J. & Soebagjo, F.X. (1991). Factors associated with occurrence of crown disease in oil palm and its effects on growth and yield. <em>Euphytica, 54</em>(1), 55–64. DOI: 10.1007/BF00037526."
 ];
 
-export const VALIDASI_AUDIT_FOOTER = "Tanggal audit lanjutan: 17 September 2026. Pembaruan v1.7 menambahkan lima visual OPT, rincian agen hayati/mikroorganisme, pemisahan kandidat kimia kontak versus sistemik/penetran, tingkat bukti, dan sumber ringkas per OPT. Gunakan aplikasi ini sebagai panduan edukasi awal, bukan sebagai pengganti rekomendasi agronom, PPL, laboratorium, atau pedoman resmi perusahaan.";
+export const VALIDASI_AUDIT_FOOTER = "Tanggal audit lanjutan: 8 Desember 2026. Pembaruan menambahkan Layu Fusarium (OPTK A1) dan Penyakit Tajuk (Crown Disease) menjadi 15 kartu OPT lengkap dengan rincian agen hayati, sanitasi, serta kandidat kimia berjenjang. Gunakan aplikasi ini sebagai panduan edukasi awal, bukan sebagai pengganti rekomendasi agronom, PPL, laboratorium, atau pedoman resmi perusahaan.";

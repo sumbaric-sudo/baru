@@ -35,21 +35,63 @@ service cloud.firestore {
       return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
     }
 
+    function isBootstrapOwner() {
+      return isVerifiedUser()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && (
+          request.auth.token.email.lower() == 'febri.whae29@gmail.com' ||
+          request.auth.token.email.lower() == 'adriantofebri6@gmail.com'
+        );
+    }
+
     function isAdmin() {
       return isVerifiedUser() && (
-        request.auth.token.email.lower() == 'febri.whae29@gmail.com' ||
-        request.auth.token.email.lower() == 'adriantofebri6@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        isBootstrapOwner()
+      );
+    }
+
+    function isOwnerEmailMatch(data) {
+      return !('email' in data)
+        || data.email == null
+        || (
+          ('email' in request.auth.token)
+          && request.auth.token.email is string
+          && data.email.lower() == request.auth.token.email.lower()
+        );
+    }
+
+    function isApprovedUser() {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          ('approvalStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
+        )
       );
     }
 
     // --- Validation Blueprints ---
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'role', 'approvalStatus', 'fullName',
+          'villageName', 'farmerGroup', 'approvedBy', 'approvedAt',
+          'rejectionReason', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('email' in data) || data.email == null || (data.email is string && data.email.size() >= 3 && data.email.size() <= 200))
         && data.role in ['farmer', 'researcher']
+        && (!('approvalStatus' in data) || data.approvalStatus in ['pending', 'approved', 'suspended', 'rejected'])
+        && (!('fullName' in data) || data.fullName == null || (data.fullName is string && data.fullName.size() <= 120))
+        && (!('villageName' in data) || data.villageName == null || (data.villageName is string && data.villageName.size() <= 120))
+        && (!('farmerGroup' in data) || data.farmerGroup == null || (data.farmerGroup is string && data.farmerGroup.size() <= 100))
+        && (!('approvedBy' in data) || data.approvedBy == null || (data.approvedBy is string && data.approvedBy.size() <= 128))
+        && (!('approvedAt' in data) || data.approvedAt == null || data.approvedAt is timestamp)
+        && (!('rejectionReason' in data) || data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 240))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -60,6 +102,44 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && data.updatedAt is timestamp;
+    }
+
+    function isValidKioskPriceEntry(prices, key) {
+      return !(key in prices) || (prices[key] is number && prices[key] >= 100 && prices[key] <= 10000000);
+    }
+
+    function isValidUserKioskPrices(data) {
+      return data.keys().hasAll(['id', 'uid', 'prices', 'updated_by', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'prices', 'updated_by', 'updatedAt'])
+        && data.id is string && data.id == 'kiosk_prices'
+        && isValidId(data.uid)
+        && isValidId(data.updated_by)
+        && data.updatedAt is timestamp
+        && data.prices is map
+        && data.prices.keys().hasOnly([
+          'UREA', 'ZA', 'RP', 'RP_27', 'RP_26', 'SP36', 'TSP_46', 'MOP',
+          'DOLOMIT', 'KIESERITE_25', 'BORAT', 'NPK_13_6_27_4',
+          'NPK_13_8_27_4_05B', 'NPK_15_10_12', 'NPK_12_12_17_TE',
+          'NPK_16_16_16', 'NPK_15_15_6_4', 'PUPUK_LAIN'
+        ])
+        && isValidKioskPriceEntry(data.prices, 'UREA')
+        && isValidKioskPriceEntry(data.prices, 'ZA')
+        && isValidKioskPriceEntry(data.prices, 'RP')
+        && isValidKioskPriceEntry(data.prices, 'RP_27')
+        && isValidKioskPriceEntry(data.prices, 'RP_26')
+        && isValidKioskPriceEntry(data.prices, 'SP36')
+        && isValidKioskPriceEntry(data.prices, 'TSP_46')
+        && isValidKioskPriceEntry(data.prices, 'MOP')
+        && isValidKioskPriceEntry(data.prices, 'DOLOMIT')
+        && isValidKioskPriceEntry(data.prices, 'KIESERITE_25')
+        && isValidKioskPriceEntry(data.prices, 'BORAT')
+        && isValidKioskPriceEntry(data.prices, 'NPK_13_6_27_4')
+        && isValidKioskPriceEntry(data.prices, 'NPK_13_8_27_4_05B')
+        && isValidKioskPriceEntry(data.prices, 'NPK_15_10_12')
+        && isValidKioskPriceEntry(data.prices, 'NPK_12_12_17_TE')
+        && isValidKioskPriceEntry(data.prices, 'NPK_16_16_16')
+        && isValidKioskPriceEntry(data.prices, 'NPK_15_15_6_4')
+        && isValidKioskPriceEntry(data.prices, 'PUPUK_LAIN');
     }
 
     function isValidAdminRegistry(data) {
@@ -122,7 +202,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'block_id', 'ownerUid', 'date', 'bunches_count',
-          'total_weight_kg', 'price_per_kg_idr', 'bjr', 'rotation_days',
+          'total_weight_kg', 'sorting_deduction_kg', 'loose_fruit_kg',
+          'price_per_kg_idr', 'bjr', 'rotation_days',
           'gross_revenue_idr', 'notes', 'createdAt'
         ])
         && isValidId(data.id)
@@ -132,12 +213,30 @@ service cloud.firestore {
         && isValidDateStr(data.date)
         && data.bunches_count is number && data.bunches_count > 0 && data.bunches_count <= 1000000
         && data.total_weight_kg is number && data.total_weight_kg > 0 && data.total_weight_kg <= 10000000
+        && (!('sorting_deduction_kg' in data) || data.sorting_deduction_kg == null || (data.sorting_deduction_kg is number && data.sorting_deduction_kg >= 0 && data.sorting_deduction_kg <= 10000000))
+        && (!('loose_fruit_kg' in data) || data.loose_fruit_kg == null || (data.loose_fruit_kg is number && data.loose_fruit_kg >= 0 && data.loose_fruit_kg <= 10000000))
         && data.price_per_kg_idr is number && data.price_per_kg_idr > 0 && data.price_per_kg_idr <= 1000000
         && data.bjr is number && data.bjr >= 0 && data.bjr <= 200
         && (!('rotation_days' in data) || data.rotation_days == null || (data.rotation_days is number && data.rotation_days >= 0 && data.rotation_days <= 3650))
         && data.gross_revenue_idr is number && data.gross_revenue_idr >= 0
         && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500))
         && data.createdAt is timestamp;
+    }
+
+    function isValidCustomNutrientPct(data, key, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= 0 && data[key] <= maxVal);
+    }
+
+    function isValidCustomNutrients(val) {
+      return val == null || (
+        val is map
+        && val.keys().hasOnly(['n_pct', 'p_pct', 'k_pct', 'mg_pct', 'b_pct'])
+        && isValidCustomNutrientPct(val, 'n_pct', 100)
+        && isValidCustomNutrientPct(val, 'p_pct', 100)
+        && isValidCustomNutrientPct(val, 'k_pct', 100)
+        && isValidCustomNutrientPct(val, 'mg_pct', 100)
+        && isValidCustomNutrientPct(val, 'b_pct', 50)
+      );
     }
 
     function isValidFertilization(data) {
@@ -149,20 +248,27 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'block_id', 'ownerUid', 'date', 'fertilizer_type', 'total_kg',
           'sacks_used', 'fertilizer_cost_idr', 'labor_cost_idr', 'split_phase',
-          'risk_override_confirmed', 'notes', 'createdAt'
+          'risk_override_confirmed', 'risk_override_reason', 'custom_nutrients',
+          'notes', 'createdAt'
         ])
         && isValidId(data.id)
         && isValidId(data.block_id)
         && isValidId(data.ownerUid)
         && (data.ownerUid == request.auth.uid || isAdmin())
         && isValidDateStr(data.date)
-        && data.fertilizer_type in ['UREA', 'ZA', 'RP', 'SP36', 'MOP', 'DOLOMIT', 'BORAT', 'NPK_13_6_27_4', 'NPK_15_15_6_4']
+        && data.fertilizer_type in [
+          'UREA', 'ZA', 'RP', 'RP_27', 'RP_26', 'SP36', 'MOP', 'DOLOMIT',
+          'KIESERITE_25', 'BORAT', 'NPK_13_6_27_4', 'NPK_13_8_27_4_05B',
+          'NPK_15_10_12', 'NPK_12_12_17_TE', 'NPK_16_16_16', 'NPK_15_15_6_4', 'PUPUK_LAIN'
+        ]
         && data.total_kg is number && data.total_kg > 0 && data.total_kg <= 1000000
         && data.sacks_used is number && data.sacks_used > 0 && data.sacks_used <= 100000
         && data.fertilizer_cost_idr is number && data.fertilizer_cost_idr >= 0
         && data.labor_cost_idr is number && data.labor_cost_idr >= 0
         && data.split_phase is string && data.split_phase.size() >= 1 && data.split_phase.size() <= 100
         && data.risk_override_confirmed is bool
+        && (!('risk_override_reason' in data) || data.risk_override_reason == null || (data.risk_override_reason is string && data.risk_override_reason.size() <= 240))
+        && (!('custom_nutrients' in data) || isValidCustomNutrients(data.custom_nutrients))
         && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500))
         && data.createdAt is timestamp;
     }
@@ -182,7 +288,7 @@ service cloud.firestore {
         && (data.ownerUid == request.auth.uid || isAdmin())
         && isValidDateStr(data.date)
         && data.type in ['income', 'expense']
-        && data.category in ['harvest', 'fertilizer', 'fertilizer_labor', 'pesticide', 'harvest_labor', 'maintenance', 'transport']
+        && data.category in ['harvest', 'fertilizer', 'fertilizer_labor', 'pesticide', 'harvest_labor', 'planting_labor', 'maintenance', 'transport']
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
         && data.amount_idr is number && data.amount_idr >= 0
         && (!('linked_ref_id' in data) || data.linked_ref_id == null || isValidId(data.linked_ref_id))
@@ -197,9 +303,13 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'block_id', 'ownerUid', 'date', 'zone', 'symptom', 'spread_pattern',
-          'has_gps_photo', 'photo_coords', 'has_fertilizer_history_12m',
+          'has_gps_photo', 'photo_coords', 'photo_id', 'has_fertilizer_history_12m',
           'differential_checks_verified', 'evidence_score', 'gate_tier', 'recheck_date',
-          'notes', 'source_module', 'condition_code', 'condition_title', 'severity_level', 'createdAt'
+          'notes', 'source_module', 'condition_code', 'condition_title', 'severity_level',
+          'applied_chemical_brand', 'applied_moa_code', 'applied_tank_summary',
+          'follow_up_days', 'follow_up_status',
+          'hotspot_row', 'hotspot_palm', 'hotspot_lat', 'hotspot_lng', 'hotspot_status',
+          'createdAt'
         ])
         && isValidId(data.id)
         && isValidId(data.block_id)
@@ -211,6 +321,7 @@ service cloud.firestore {
         && data.spread_pattern in ['single_random', 'clustered', 'uniform']
         && data.has_gps_photo is bool
         && (!('photo_coords' in data) || data.photo_coords == null || (data.photo_coords is string && data.photo_coords.size() <= 64))
+        && (!('photo_id' in data) || data.photo_id == null || isValidId(data.photo_id))
         && data.has_fertilizer_history_12m is bool
         && data.differential_checks_verified is list
         && data.differential_checks_verified.size() <= 10
@@ -223,13 +334,120 @@ service cloud.firestore {
         && (!('condition_code' in data) || data.condition_code == null || (data.condition_code is string && data.condition_code.size() <= 64))
         && (!('condition_title' in data) || data.condition_title == null || (data.condition_title is string && data.condition_title.size() <= 160))
         && (!('severity_level' in data) || data.severity_level == null || data.severity_level in ['critical', 'moderate'])
+        && (!('applied_chemical_brand' in data) || data.applied_chemical_brand == null || (data.applied_chemical_brand is string && data.applied_chemical_brand.size() <= 120))
+        && (!('applied_moa_code' in data) || data.applied_moa_code == null || (data.applied_moa_code is string && data.applied_moa_code.size() <= 64))
+        && (!('applied_tank_summary' in data) || data.applied_tank_summary == null || (data.applied_tank_summary is string && data.applied_tank_summary.size() <= 160))
+        && (!('follow_up_days' in data) || data.follow_up_days == null || (data.follow_up_days is number && data.follow_up_days >= 1 && data.follow_up_days <= 365))
+        && (!('follow_up_status' in data) || data.follow_up_status == null || data.follow_up_status in ['pending', 'completed'])
+        && (!('hotspot_row' in data) || data.hotspot_row == null || (data.hotspot_row is number && data.hotspot_row >= 1 && data.hotspot_row <= 500))
+        && (!('hotspot_palm' in data) || data.hotspot_palm == null || (data.hotspot_palm is number && data.hotspot_palm >= 1 && data.hotspot_palm <= 500))
+        && (!('hotspot_lat' in data) || data.hotspot_lat == null || (data.hotspot_lat is number && data.hotspot_lat >= -90 && data.hotspot_lat <= 90))
+        && (!('hotspot_lng' in data) || data.hotspot_lng == null || (data.hotspot_lng is number && data.hotspot_lng <= 180 && data.hotspot_lng >= -180))
+        && (!('hotspot_status' in data) || data.hotspot_status == null || data.hotspot_status in ['active', 'treated', 'controlled'])
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCoopDues(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'year', 'month', 'status', 'amount_idr',
+          'recorded_by', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'year', 'month', 'status', 'amount_idr',
+          'paid_date', 'notes', 'recorded_by', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.year is number && data.year >= 2020 && data.year <= 2100
+        && data.month is number && data.month >= 1 && data.month <= 12
+        && data.status in ['paid', 'unpaid']
+        && data.amount_idr is number && data.amount_idr >= 0 && data.amount_idr <= 100000000
+        && (!('paid_date' in data) || data.paid_date == null || isValidDateStr(data.paid_date))
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 240))
+        && isValidId(data.recorded_by)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoopSettings(data) {
+      return data.keys().hasAll([
+          'id', 'default_monthly_amount_idr', 'due_day_of_month',
+          'updated_by', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'default_monthly_amount_idr', 'due_day_of_month',
+          'coop_name', 'updated_by', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == 'dues_config'
+        && data.default_monthly_amount_idr is number
+        && data.default_monthly_amount_idr >= 0
+        && data.default_monthly_amount_idr <= 100000000
+        && data.due_day_of_month is number
+        && data.due_day_of_month >= 1
+        && data.due_day_of_month <= 28
+        && (!('coop_name' in data) || data.coop_name == null || (data.coop_name is string && data.coop_name.size() <= 120))
+        && isValidId(data.updated_by)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoopAnnouncement(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'priority', 'body', 'is_active',
+          'author_uid', 'author_name', 'created_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'category', 'priority', 'event_date', 'location',
+          'target_group', 'body', 'is_active', 'author_uid', 'author_name',
+          'created_at', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category in ['pupuk_subsidi', 'penyuluhan', 'iuran_kas', 'umum']
+        && data.priority in ['normal', 'penting']
+        && (!('event_date' in data) || data.event_date == null || isValidDateStr(data.event_date))
+        && (!('location' in data) || data.location == null || (data.location is string && data.location.size() <= 160))
+        && (!('target_group' in data) || data.target_group == null || (data.target_group is string && data.target_group.size() <= 64))
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1200
+        && data.is_active is bool
+        && isValidId(data.author_uid)
+        && data.author_name is string && data.author_name.size() >= 1 && data.author_name.size() <= 120
+        && isValidDateStr(data.created_at)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFieldPhoto(data) {
+      return data.keys().hasAll([
+          'id', 'block_id', 'ownerUid', 'data_url', 'mime_type',
+          'size_bytes', 'original_name', 'created_at', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'block_id', 'ownerUid', 'data_url', 'mime_type',
+          'size_bytes', 'original_name', 'created_at', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.block_id)
+        && isValidId(data.ownerUid)
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.data_url is string
+        && data.data_url.size() >= 30
+        && data.data_url.size() <= 260000
+        && data.data_url.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && data.mime_type in ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+        && data.size_bytes is number && data.size_bytes > 0 && data.size_bytes <= 200000
+        && data.original_name is string && data.original_name.size() <= 120
+        && isValidDateStr(data.created_at)
         && data.createdAt is timestamp;
     }
 
     function isBlockOwnerOrAdmin(blockId) {
-      return isSignedIn() && (
+      return isVerifiedUser() && (
         isAdmin() ||
-        get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid == request.auth.uid
+        (
+          isApprovedUser() &&
+          get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid == request.auth.uid
+        )
       );
     }
 
@@ -243,7 +461,11 @@ service cloud.firestore {
         && incoming().uid == userId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && ((isOwner(userId) && incoming().role == 'farmer') || isAdmin());
+        && ('approvalStatus' in incoming())
+        && (!('approvedBy' in incoming()) || incoming().approvedBy == null || isAdmin())
+        && (!('approvedAt' in incoming()) || incoming().approvedAt == null || (isAdmin() && incoming().approvedAt == request.time))
+        && (!('rejectionReason' in incoming()) || incoming().rejectionReason == null || isAdmin())
+        && ((isOwner(userId) && incoming().role == 'farmer' && incoming().approvalStatus == 'pending' && isOwnerEmailMatch(incoming())) || isAdmin());
       allow update: if isVerifiedUser()
         && isValidId(userId)
         && isValidUserProfile(incoming())
@@ -251,8 +473,42 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])) ||
-          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'email', 'role', 'approvalStatus', 'fullName', 'villageName',
+              'farmerGroup', 'approvedBy', 'approvedAt', 'rejectionReason', 'updatedAt'
+            ]) &&
+            (
+              !('approvedAt' in incoming()) ||
+              incoming().approvedAt == null ||
+              incoming().approvedAt == request.time ||
+              (('approvedAt' in existing()) && incoming().approvedAt == existing().approvedAt)
+            )
+          ) ||
+          (
+            isOwner(userId) &&
+            isOwnerEmailMatch(incoming()) &&
+            incoming().role == existing().role &&
+            (
+              (!('approvalStatus' in existing()) && !('approvalStatus' in incoming())) ||
+              (('approvalStatus' in existing()) && ('approvalStatus' in incoming()) && incoming().approvalStatus == existing().approvalStatus)
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'email', 'fullName', 'villageName', 'farmerGroup', 'updatedAt'
+            ])
+          ) ||
+          (
+            isOwner(userId) &&
+            isOwnerEmailMatch(incoming()) &&
+            !('approvalStatus' in existing()) &&
+            incoming().role == existing().role &&
+            ('approvalStatus' in incoming()) &&
+            incoming().approvalStatus == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'email', 'approvalStatus', 'fullName', 'villageName', 'farmerGroup', 'updatedAt'
+            ])
+          )
         );
       allow delete: if isValidId(userId) && isAdmin();
 
@@ -278,6 +534,32 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
       }
+
+      match /preferences/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'kiosk_prices' && isVerifiedUser() && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && isAdmin();
+        allow create: if isApprovedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'kiosk_prices'
+          && (isOwner(userId) || isAdmin())
+          && isValidUserKioskPrices(incoming())
+          && incoming().uid == userId
+          && incoming().updated_by == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isApprovedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'kiosk_prices'
+          && (isOwner(userId) || isAdmin())
+          && isValidUserKioskPrices(incoming())
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().updated_by == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['prices', 'updated_by', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && docId == 'kiosk_prices' && isAdmin();
+      }
     }
 
     match /admins/{userId} {
@@ -287,24 +569,25 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidAdminRegistry(incoming())
         && incoming().uid == userId
+        && incoming().grantedBy == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isAdmin() && isValidId(userId);
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
     }
 
     match /blocks/{blockId} {
-      allow get: if isValidId(blockId) && (
-        (isSignedIn() && (resource == null || existing().ownerUid == request.auth.uid)) || isAdmin()
+      allow get: if isValidId(blockId) && isVerifiedUser() && (
+        (isApprovedUser() && (resource == null || existing().ownerUid == request.auth.uid)) || isAdmin()
       );
-      allow list: if (isSignedIn() && existing().ownerUid == request.auth.uid) || isAdmin();
-      allow create: if isVerifiedUser()
+      allow list: if isVerifiedUser() && ((existing().ownerUid == request.auth.uid && isApprovedUser()) || isAdmin());
+      allow create: if isApprovedUser()
         && isValidId(blockId)
         && isValidBlock(incoming())
         && incoming().id == blockId
         && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
+      allow update: if isApprovedUser()
         && isValidId(blockId)
         && isValidBlock(incoming())
         && (existing().ownerUid == request.auth.uid || isAdmin())
@@ -325,14 +608,14 @@ service cloud.firestore {
             'topography', 'seed_status', 'center_lat', 'center_lng', 'lab_correction', 'updatedAt'
           ]))
         );
-      allow delete: if isVerifiedUser()
+      allow delete: if isApprovedUser()
         && isValidId(blockId)
         && (existing().ownerUid == request.auth.uid || isAdmin());
 
       match /harvests/{harvestId} {
         allow get: if isValidId(blockId) && isValidId(harvestId) && isBlockOwnerOrAdmin(blockId);
         allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
-        allow create: if isVerifiedUser()
+        allow create: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(harvestId)
           && isValidHarvest(incoming())
@@ -342,7 +625,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/blocks/$(blockId))
           && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
           && isBlockOwnerOrAdmin(blockId);
-        allow update: if isVerifiedUser()
+        allow update: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(harvestId)
           && isValidHarvest(incoming())
@@ -351,8 +634,11 @@ service cloud.firestore {
           && incoming().block_id == existing().block_id
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['notes']);
-        allow delete: if isVerifiedUser()
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'bunches_count', 'total_weight_kg', 'sorting_deduction_kg', 'loose_fruit_kg',
+            'price_per_kg_idr', 'bjr', 'rotation_days', 'gross_revenue_idr', 'notes'
+          ]);
+        allow delete: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(harvestId)
           && isBlockOwnerOrAdmin(blockId);
@@ -361,7 +647,7 @@ service cloud.firestore {
       match /fertilizations/{fertId} {
         allow get: if isValidId(blockId) && isValidId(fertId) && isBlockOwnerOrAdmin(blockId);
         allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
-        allow create: if isVerifiedUser()
+        allow create: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(fertId)
           && isValidFertilization(incoming())
@@ -371,7 +657,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/blocks/$(blockId))
           && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
           && isBlockOwnerOrAdmin(blockId);
-        allow update: if isVerifiedUser()
+        allow update: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(fertId)
           && isValidFertilization(incoming())
@@ -380,8 +666,12 @@ service cloud.firestore {
           && incoming().block_id == existing().block_id
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['notes']);
-        allow delete: if isVerifiedUser()
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'fertilizer_type', 'total_kg', 'sacks_used',
+            'fertilizer_cost_idr', 'labor_cost_idr', 'split_phase',
+            'risk_override_confirmed', 'risk_override_reason', 'custom_nutrients', 'notes'
+          ]);
+        allow delete: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(fertId)
           && isBlockOwnerOrAdmin(blockId);
@@ -390,7 +680,7 @@ service cloud.firestore {
       match /cashbook/{entryId} {
         allow get: if isValidId(blockId) && isValidId(entryId) && isBlockOwnerOrAdmin(blockId);
         allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
-        allow create: if isVerifiedUser()
+        allow create: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(entryId)
           && isValidCashbookEntry(incoming())
@@ -400,7 +690,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/blocks/$(blockId))
           && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
           && isBlockOwnerOrAdmin(blockId);
-        allow update: if isVerifiedUser()
+        allow update: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(entryId)
           && isValidCashbookEntry(incoming())
@@ -412,7 +702,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'date', 'type', 'category', 'description', 'amount_idr'
           ]);
-        allow delete: if isVerifiedUser()
+        allow delete: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(entryId)
           && isBlockOwnerOrAdmin(blockId);
@@ -421,7 +711,7 @@ service cloud.firestore {
       match /diagnostics/{diagId} {
         allow get: if isValidId(blockId) && isValidId(diagId) && isBlockOwnerOrAdmin(blockId);
         allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
-        allow create: if isVerifiedUser()
+        allow create: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(diagId)
           && isValidDiagnostic(incoming())
@@ -431,7 +721,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/blocks/$(blockId))
           && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
           && isBlockOwnerOrAdmin(blockId);
-        allow update: if isVerifiedUser()
+        allow update: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(diagId)
           && isValidDiagnostic(incoming())
@@ -440,12 +730,125 @@ service cloud.firestore {
           && incoming().block_id == existing().block_id
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['notes']);
-        allow delete: if isVerifiedUser()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'follow_up_status', 'hotspot_status']);
+        allow delete: if isApprovedUser()
           && isValidId(blockId)
           && isValidId(diagId)
           && isBlockOwnerOrAdmin(blockId);
       }
+
+      match /photos/{photoId} {
+        allow get: if isValidId(blockId) && isValidId(photoId) && isBlockOwnerOrAdmin(blockId);
+        allow list: if isValidId(blockId) && isBlockOwnerOrAdmin(blockId);
+        allow create: if isApprovedUser()
+          && isValidId(blockId)
+          && isValidId(photoId)
+          && isValidFieldPhoto(incoming())
+          && incoming().id == photoId
+          && incoming().block_id == blockId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/blocks/$(blockId))
+          && incoming().ownerUid == get(/databases/$(database)/documents/blocks/$(blockId)).data.ownerUid
+          && isBlockOwnerOrAdmin(blockId);
+        allow delete: if isApprovedUser()
+          && isValidId(blockId)
+          && isValidId(photoId)
+          && isBlockOwnerOrAdmin(blockId);
+      }
+    }
+
+    match /coop_dues/{duesId} {
+      allow get: if isValidId(duesId) && isVerifiedUser() && (
+        isAdmin() ||
+        (isApprovedUser() && resource != null && existing().uid == request.auth.uid)
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (isApprovedUser() && existing().uid == request.auth.uid)
+      );
+      allow create: if isAdmin()
+        && isValidId(duesId)
+        && isValidCoopDues(incoming())
+        && incoming().id == duesId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(duesId)
+        && isValidCoopDues(incoming())
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().year == existing().year
+        && incoming().month == existing().month
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'amount_idr', 'paid_date', 'notes', 'recorded_by', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(duesId);
+    }
+
+    match /coop_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'dues_config' && isApprovedUser();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'dues_config'
+        && isValidCoopSettings(incoming())
+        && incoming().id == settingId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'dues_config'
+        && isValidCoopSettings(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'default_monthly_amount_idr', 'due_day_of_month', 'coop_name', 'updated_by', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(settingId) && settingId == 'dues_config';
+    }
+
+    match /coop_announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isApprovedUser() && (
+        isAdmin() || resource == null || existing().is_active == true
+      );
+      allow list: if isApprovedUser() && (
+        isAdmin() || existing().is_active == true
+      );
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidCoopAnnouncement(incoming())
+        && incoming().id == announcementId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidCoopAnnouncement(incoming())
+        && incoming().id == existing().id
+        && incoming().author_uid == existing().author_uid
+        && incoming().created_at == existing().created_at
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'priority', 'event_date', 'location',
+          'target_group', 'body', 'is_active', 'author_name', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // Legacy shared-password researcher auth collections are permanently closed
+    match /system_auth/{configId} {
+      allow read, write: if false;
+    }
+
+    match /system_auth_sessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    match /system_auth_limits/{limitKey} {
+      allow read, write: if false;
     }
   }
 }

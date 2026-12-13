@@ -58,6 +58,9 @@ export function parseLocaleNumber(raw: string | number | null | undefined): numb
     } else {
       normalized = trimmed.replace(/,/g, '');
     }
+  } else if (/^-?\d{1,3}(\.\d{3}){2,}$/.test(trimmed)) {
+    // Unambiguous Indonesian multi-group dot thousands separator (e.g. "1.500.000")
+    normalized = trimmed.replace(/\./g, '');
   }
 
   const num = Number(normalized);

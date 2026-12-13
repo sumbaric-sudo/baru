@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -17,7 +17,16 @@ import {
 } from 'lucide-react';
 import type { UserCoordinates } from '../store/useFarmStore';
 import { GardenLocationPicker } from './GardenLocationPicker';
+import { IdentityPresetChips } from './IdentityPresetChips';
+import {
+  PRESET_FARMER_GROUP_OPTIONS,
+  PRESET_VILLAGE_OPTIONS,
+} from '../utils/approvalUtils';
 import { parseLocaleNumber, round2 } from '../utils/formHelpers';
+import {
+  analyzeOpenMeteoDailySeries,
+  classifyWeatherForecast,
+} from '../utils/weatherEngine';
 import type {
   BlockProfile,
   SeedStatus,
@@ -33,6 +42,9 @@ interface OnboardingSetupViewProps {
   hasBlocks: boolean;
   userDisplayName: string;
   userEmail: string;
+  initialFullName?: string;
+  initialVillageName?: string;
+  initialFarmerGroup?: string;
   isFirebaseAdmin: boolean;
   initialCoords: UserCoordinates | null;
   syncErrorMessage?: string;
@@ -59,18 +71,15 @@ interface WeatherPreview {
   sourceLabel: string;
 }
 
-function classifyWeather(rainfall7d: number, dryDays: number): WeatherWindowStatus {
-  if (rainfall7d > 120) return 'DELAY_HEAVY_RAIN';
-  if (dryDays >= 10 || (dryDays >= 7 && rainfall7d < 15)) return 'DELAY_DROUGHT';
-  return 'OPTIMAL';
-}
-
 export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
   initialCloudLoaded,
   locationConfigured,
   hasBlocks,
   userDisplayName,
   userEmail,
+  initialFullName,
+  initialVillageName,
+  initialFarmerGroup,
   isFirebaseAdmin,
   initialCoords,
   syncErrorMessage,
@@ -90,19 +99,48 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
   const [showManualWeather, setShowManualWeather] = useState(false);
 
   // Step 2: Garden Info state
-  const [farmerName, setFarmerName] = useState(userDisplayName || '');
+  const [farmerName, setFarmerName] = useState(initialFullName || userDisplayName || '');
   const [blockName, setBlockName] = useState('');
-  const [villageName, setVillageName] = useState('');
-  const [groupCode, setGroupCode] = useState('MANDIRI-01');
+  const [villageName, setVillageName] = useState(initialVillageName || '');
+  const [groupCode, setGroupCode] = useState(initialFarmerGroup || '');
   const [cohort, setCohort] = useState<TreatmentCohort>('PERLAKUAN_PMH_UTAMA');
-  const [areaHa, setAreaHa] = useState('2.0');
-  const [totalPalms, setTotalPalms] = useState('272');
-  const [plantingYear, setPlantingYear] = useState('2018');
+  const [areaHa, setAreaHa] = useState('');
+  const [totalPalms, setTotalPalms] = useState('');
+  const [plantingYear, setPlantingYear] = useState('');
   const [soilType, setSoilType] = useState<SoilType>('pmk');
   const [topography, setTopography] = useState<Topography>('flat');
   const [seedStatus, setSeedStatus] = useState<SeedStatus>('certified');
   const [coords, setCoords] = useState<UserCoordinates | null>(initialCoords);
   const [formError, setFormError] = useState('');
+
+  const isMountedRef = useRef(true);
+  const weatherAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      weatherAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (initialCoords) {
+      setCoords((prev) => prev ?? initialCoords);
+    }
+  }, [initialCoords]);
+
+  useEffect(() => {
+    if (initialFullName) {
+      setFarmerName((prev) => (!prev || prev === userDisplayName ? initialFullName : prev));
+    }
+    if (initialVillageName) {
+      setVillageName((prev) => prev || initialVillageName);
+    }
+    if (initialFarmerGroup) {
+      setGroupCode((prev) => (!prev ? initialFarmerGroup : prev));
+    }
+  }, [initialFullName, initialVillageName, initialFarmerGroup, userDisplayName]);
 
   if (!initialCloudLoaded) {
     return (
@@ -111,7 +149,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
           <div className="w-12 h-12 rounded-2xl bg-[#1B4332] text-white flex items-center justify-center mx-auto">
             <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
           </div>
-          <h1 className="text-lg font-extrabold text-[#0F172A]">Buku Pintar Sawit</h1>
+          <h1 className="text-lg font-extrabold text-[#0F172A]">Buku Pakar Sawit</h1>
           <p className="text-sm text-slate-600">
             Menyiapkan data kebun dan profil akun Google Anda...
           </p>
@@ -133,56 +171,68 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
     setDetectingLoc(true);
     navigator.geolocation.getCurrentPosition(
       async (position) => {
+        if (!isMountedRef.current) return;
         const lat = Number(position.coords.latitude.toFixed(5));
         const lng = Number(position.coords.longitude.toFixed(5));
         const resolvedCoords = { lat, lng };
         setCoords(resolvedCoords);
 
+        weatherAbortRef.current?.abort();
+        const controller = new AbortController();
+        weatherAbortRef.current = controller;
+        const timeoutId = window.setTimeout(() => controller.abort(), 7000);
+
         try {
-          const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=precipitation_sum&past_days=7&forecast_days=1&timezone=auto`;
-          const res = await fetch(url);
+          const url = `/api/weather?lat=${encodeURIComponent(lat.toFixed(5))}&lng=${encodeURIComponent(lng.toFixed(5))}`;
+          const res = await fetch(url, { signal: controller.signal });
           if (!res.ok) throw new Error('Gagal mengambil data curah hujan');
           const data = (await res.json()) as {
-            daily?: { precipitation_sum?: Array<number | null> };
+            times?: string[];
+            precipitation_sum?: Array<number | null>;
+            precipitation_probability_max?: Array<number | null>;
           };
-          const rawSums = data.daily?.precipitation_sum ?? [];
-          // Take up to the last 7 recorded days (excluding trailing forecast if >7)
-          const past7 = rawSums.slice(0, 7).map((v) => (typeof v === 'number' ? v : 0));
-          const rainfall7d = Math.round(past7.reduce((sum, v) => sum + v, 0));
-
-          // Count consecutive dry days (< 1 mm rain) from the most recent day backwards
-          let dryDays = 0;
-          for (let i = past7.length - 1; i >= 0; i--) {
-            if (past7[i] < 1) {
-              dryDays++;
-            } else {
-              break;
-            }
-          }
-
-          const status = classifyWeather(rainfall7d, dryDays);
+          if (!isMountedRef.current) return;
+          const summary = analyzeOpenMeteoDailySeries(
+            Array.isArray(data.times) ? data.times : [],
+            Array.isArray(data.precipitation_sum) ? data.precipitation_sum : [],
+            Array.isArray(data.precipitation_probability_max)
+              ? data.precipitation_probability_max
+              : []
+          );
+          const classified = classifyWeatherForecast(summary);
           setWeatherPreview({
-            status,
-            rainfall7d,
-            dryDays,
+            status: classified.status,
+            rainfall7d: Math.round(summary.rainfallPast7dMm),
+            dryDays: summary.dryDaysConsecutive,
             coords: resolvedCoords,
             sourceLabel: `Deteksi otomatis cuaca setempat (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
           });
         } catch {
-          // GPS succeeded, weather API unreachable -> safe optimal fallback with coords saved
+          if (!isMountedRef.current) return;
+          // GPS succeeded, weather API unreachable or timed out -> never fake OPTIMAL
           setWeatherPreview({
-            status: 'OPTIMAL',
-            rainfall7d: 54,
-            dryDays: 2,
+            status: 'UNKNOWN',
+            rainfall7d: 0,
+            dryDays: 0,
             coords: resolvedCoords,
-            sourceLabel: `Lokasi GPS aktif (${lat.toFixed(4)}, ${lng.toFixed(4)}) — estimasi cuaca normal`,
+            sourceLabel: `Lokasi GPS aktif (${lat.toFixed(4)}, ${lng.toFixed(4)}) — cuaca gagal diambil`,
           });
+          setLocError(
+            'Koneksi ke layanan cuaca gagal atau timeout. Aplikasi tidak menggunakan nilai perkiraan aman palsu. Silakan coba muat ulang cuaca atau pilih kondisi cuaca lapangan secara manual di bawah.'
+          );
           setShowManualWeather(true);
         } finally {
-          setDetectingLoc(false);
+          window.clearTimeout(timeoutId);
+          if (weatherAbortRef.current === controller) {
+            weatherAbortRef.current = null;
+          }
+          if (isMountedRef.current) {
+            setDetectingLoc(false);
+          }
         }
       },
       () => {
+        if (!isMountedRef.current) return;
         setDetectingLoc(false);
         setLocError(
           'Izin lokasi ditolak atau GPS tidak tersedia. Anda dapat memilih kondisi cuaca kebun saat ini secara manual.'
@@ -218,7 +268,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
     const cleanFarmer = farmerName.trim();
     const cleanBlock = blockName.trim();
     const cleanVillage = villageName.trim();
-    const cleanGroup = groupCode.trim().toUpperCase() || 'MANDIRI-01';
+    const cleanGroup = groupCode.trim().toUpperCase();
     const areaNumRaw = parseLocaleNumber(areaHa);
     const areaNum = Number.isFinite(areaNumRaw) ? round2(areaNumRaw) : Number.NaN;
     const palmsRaw = parseLocaleNumber(totalPalms);
@@ -238,8 +288,8 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
       setFormError('Nama desa / kecamatan kebun wajib diisi (maksimal 120 karakter).');
       return;
     }
-    if (cleanGroup.length > 64) {
-      setFormError('Kelompok tani / KUD maksimal 64 karakter.');
+    if (!cleanGroup || cleanGroup.length > 64) {
+      setFormError('Kelompok tani / KUD wajib diisi (maksimal 64 karakter).');
       return;
     }
     if (!Number.isFinite(areaNum) || areaNum < 0.01 || areaNum > 10000) {
@@ -276,13 +326,19 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
   const totalSteps = hasBlocks ? 1 : 2;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between p-4 md:p-8">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between px-4 md:px-8 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] md:pt-[calc(2rem+env(safe-area-inset-top))] md:pb-[calc(2rem+env(safe-area-inset-bottom))]">
       <div className="max-w-2xl w-full mx-auto space-y-5 my-auto">
         {/* Top account bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-600">
-          <div className="flex flex-wrap items-center gap-1.5 font-semibold min-w-0">
-            <Sprout className="w-4 h-4 text-[#1B4332] shrink-0" aria-hidden="true" />
-            <span className="text-[#1B4332] font-extrabold shrink-0">Buku Pintar Sawit</span>
+          <div className="flex flex-wrap items-center gap-2 font-semibold min-w-0">
+            <img
+              src="/app-mark.png"
+              alt=""
+              width={24}
+              height={24}
+              className="w-6 h-6 rounded-lg border border-slate-200 bg-white object-contain p-0.5 shrink-0"
+            />
+            <span className="text-[#1B4332] font-extrabold shrink-0">Buku Pakar Sawit</span>
             <span aria-hidden="true">·</span>
             <span className="break-all">{userEmail || userDisplayName}</span>
           </div>
@@ -397,6 +453,8 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                         ? 'bg-emerald-50 border-[#2D6A4F] text-[#1B4332]'
                         : weatherPreview.status === 'DELAY_HEAVY_RAIN'
                         ? 'bg-[#FDECEC] border-[#9B2226] text-[#9B2226]'
+                        : weatherPreview.status === 'UNKNOWN'
+                        ? 'bg-[#FDF6E7] border-[#B58328] text-[#7A5512]'
                         : 'bg-[#FDF6E7] border-[#B58328] text-[#7A5512]'
                     }`}
                   >
@@ -408,21 +466,53 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                         ? 'Cuaca Optimal untuk Pemupukan'
                         : weatherPreview.status === 'DELAY_HEAVY_RAIN'
                         ? 'Peringatan Hujan Lebat — Tunda Pemupukan'
+                        : weatherPreview.status === 'UNKNOWN'
+                        ? 'Status Cuaca Belum Terverifikasi (Offline / Timeout)'
                         : 'Peringatan Lahan Kering — Tunda Pemupukan'}
                     </div>
                     <div className="text-sm tabular-nums">
-                      Curah hujan 7 hari terakhir: <strong>{weatherPreview.rainfall7d} mm</strong> · Hari kering berturut-turut: <strong>{weatherPreview.dryDays} hari</strong>
+                      {weatherPreview.status === 'UNKNOWN' ? (
+                        <span>
+                          Data curah hujan 7 hari terakhir belum berhasil diambil. Cek kondisi lahan secara langsung sebelum menabur pupuk atau menyemprot.
+                        </span>
+                      ) : (
+                        <>
+                          Curah hujan 7 hari terakhir: <strong>{weatherPreview.rainfall7d} mm</strong> · Hari kering berturut-turut: <strong>{weatherPreview.dryDays} hari</strong>
+                        </>
+                      )}
                     </div>
                   </div>
+
+                  {weatherPreview.status === 'UNKNOWN' && (
+                    <button
+                      type="button"
+                      onClick={handleActivateLocation}
+                      disabled={detectingLoc}
+                      className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border-[1.5px] border-[#1B4332] bg-emerald-50 hover:bg-emerald-100/80 disabled:opacity-60 text-[#1B4332] text-sm font-bold flex items-center justify-center gap-2"
+                    >
+                      {detectingLoc ? (
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Compass className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>Coba Muat Ulang Cuaca</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
                     onClick={handleConfirmWeather}
-                    className="w-full min-h-[52px] px-5 py-3 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-sm sm:text-base font-bold flex items-center justify-center gap-2"
+                    className={`w-full min-h-[52px] px-5 py-3 rounded-xl text-sm sm:text-base font-bold flex items-center justify-center gap-2 ${
+                      weatherPreview.status === 'UNKNOWN'
+                        ? 'border-[1.5px] border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A]'
+                        : 'bg-[#1B4332] hover:bg-[#2D6A4F] text-white'
+                    }`}
                   >
                     <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
                     <span>
-                      {hasBlocks
+                      {weatherPreview.status === 'UNKNOWN'
+                        ? 'Lanjut dengan Status Belum Terverifikasi'
+                        : hasBlocks
                         ? 'Gunakan Cuaca Ini & Masuk ke Aplikasi'
                         : 'Lanjut Isi Informasi Kebun'}
                     </span>
@@ -509,7 +599,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     required
                     value={farmerName}
                     onChange={(e) => setFarmerName(e.target.value)}
-                    placeholder="Nama lengkap Anda"
+                    placeholder="Contoh: Budi Santoso"
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold"
                   />
                 </div>
@@ -530,9 +620,9 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                   />
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label htmlFor="onb-village" className="block text-xs font-bold text-slate-700 mb-1">
-                    Desa / Kecamatan Kebun
+                    Asal Desa / Kecamatan Kebun
                   </label>
                   <input
                     id="onb-village"
@@ -541,12 +631,18 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     required
                     value={villageName}
                     onChange={(e) => setVillageName(e.target.value)}
-                    placeholder="Contoh: Desa Sukamaju"
+                    placeholder="Pilih di bawah atau ketik manual"
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold"
+                  />
+                  <IdentityPresetChips
+                    options={PRESET_VILLAGE_OPTIONS}
+                    value={villageName}
+                    onSelect={setVillageName}
+                    groupLabel="Pilihan cepat asal desa atau kecamatan kebun"
                   />
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label htmlFor="onb-group" className="block text-xs font-bold text-slate-700 mb-1">
                     Kelompok Tani / KUD
                   </label>
@@ -557,8 +653,14 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     required
                     value={groupCode}
                     onChange={(e) => setGroupCode(e.target.value)}
-                    placeholder="Contoh: KT-MAKMUR-01 atau MANDIRI"
+                    placeholder="Pilih di bawah atau ketik manual"
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold"
+                  />
+                  <IdentityPresetChips
+                    options={PRESET_FARMER_GROUP_OPTIONS}
+                    value={groupCode}
+                    onSelect={setGroupCode}
+                    groupLabel="Pilihan cepat kelompok tani atau KUD"
                   />
                 </div>
 
@@ -575,6 +677,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     required
                     value={areaHa}
                     onChange={(e) => setAreaHa(e.target.value)}
+                    placeholder="Contoh: 2.0"
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-bold tabular-nums"
                   />
                 </div>
@@ -592,6 +695,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     required
                     value={totalPalms}
                     onChange={(e) => setTotalPalms(e.target.value)}
+                    placeholder="Contoh: 272"
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-bold tabular-nums"
                   />
                 </div>
@@ -609,6 +713,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     required
                     value={plantingYear}
                     onChange={(e) => setPlantingYear(e.target.value)}
+                    placeholder="Contoh: 2018"
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-bold tabular-nums"
                   />
                 </div>

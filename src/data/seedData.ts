@@ -602,6 +602,13 @@ export const SEED_DIAGNOSTICS: DiagnosticReport[] = [
     evidence_score: 100,
     gate_tier: 'VERIFIED_FIELD_SCREENING',
     recheck_date: '2027-02-18',
+    condition_code: 'ganoderma',
+    condition_title: 'Penyakit Busuk Pangkal Batang (Ganoderma)',
+    hotspot_row: 4,
+    hotspot_palm: 7,
+    hotspot_lat: 0.46105,
+    hotspot_lng: 100.81982,
+    hotspot_status: 'active',
     notes: 'Ditemukan basidiokarp Ganoderma pada 3 pokok klaster sisi parit tersier.',
   },
   {

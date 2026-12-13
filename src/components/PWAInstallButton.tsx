@@ -24,7 +24,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
       return (
         <div className="p-4 rounded-xl border border-[#2D6A4F]/30 bg-emerald-50/70 flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#1B4332]">
           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Aplikasi Buku Pintar Sawit sudah terinstal di perangkat ini.</span>
+          <span>Aplikasi Buku Pakar Sawit sudah terinstal di perangkat ini.</span>
         </div>
       );
     }
@@ -57,7 +57,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
                 <span>Instal Aplikasi di Smartphone (PWA)</span>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Pasang Buku Pintar Sawit langsung ke layar utama HP Android atau iPhone agar bisa dibuka cepat seperti aplikasi native dan tetap berjalan saat sinyal kebun lemah.
+                Pasang Buku Pakar Sawit langsung ke layar utama HP Android atau iPhone agar bisa dibuka cepat seperti aplikasi native dan tetap berjalan saat sinyal kebun lemah.
               </p>
             </div>
           </div>
@@ -88,7 +88,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
           }}
           title={
             canInstall
-              ? 'Instal Buku Pintar Sawit ke perangkat ini'
+              ? 'Instal Buku Pakar Sawit ke perangkat ini'
               : 'Lihat panduan instalasi aplikasi ke layar utama HP'
           }
           className="min-h-[42px] px-3 py-1.5 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-xs font-semibold shadow-2xs flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
@@ -120,7 +120,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
                 </div>
                 <div>
                   <h2 id="pwa-install-guide-title" className="text-base font-extrabold text-[#0F172A]">
-                    Instal Buku Pintar Sawit di HP
+                    Instal Buku Pakar Sawit di HP
                   </h2>
                   <p className="text-xs text-slate-500">
                     Tanpa Play Store / App Store · Langsung dari Browser

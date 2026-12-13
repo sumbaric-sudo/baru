@@ -14,6 +14,8 @@ export interface HarvestPreview {
   bjr: number;
   rotationDays: number | null;
   grossRevenueIdr: number;
+  netWeightKg: number;
+  sortingDeductionKg: number;
 }
 
 export function calculateHarvestPreview(
@@ -21,14 +23,19 @@ export function calculateHarvestPreview(
   totalWeightKg: number,
   pricePerKgIdr: number,
   harvestDate: string,
-  previousBlockHarvests: HarvestLog[]
+  previousBlockHarvests: HarvestLog[],
+  sortingDeductionKg: number = 0
 ): HarvestPreview {
   const safeBunches = Number.isFinite(bunchesCount) ? Math.max(0, bunchesCount) : 0;
   const safeWeight = Number.isFinite(totalWeightKg) ? Math.max(0, totalWeightKg) : 0;
   const safePrice = Number.isFinite(pricePerKgIdr) ? Math.max(0, pricePerKgIdr) : 0;
+  const safeDeduction = Number.isFinite(sortingDeductionKg)
+    ? Math.min(safeWeight, Math.max(0, Math.round(sortingDeductionKg * 100) / 100))
+    : 0;
+  const netWeightKg = Math.max(0, Math.round((safeWeight - safeDeduction) * 100) / 100);
 
   const bjr = safeBunches > 0 ? Math.round((safeWeight / safeBunches) * 100) / 100 : 0;
-  const grossRevenueIdr = Math.round(safeWeight * safePrice);
+  const grossRevenueIdr = Math.round(netWeightKg * safePrice);
 
   let rotationDays: number | null = null;
   const prior = previousBlockHarvests
@@ -43,7 +50,7 @@ export function calculateHarvestPreview(
     }
   }
 
-  return { bjr, rotationDays, grossRevenueIdr };
+  return { bjr, rotationDays, grossRevenueIdr, netWeightKg, sortingDeductionKg: safeDeduction };
 }
 
 export interface BlockMetrics {
@@ -71,10 +78,13 @@ export function calculateBlockMetrics(
   fertilizations: FertilizationLog[],
   cashbook: CashbookEntry[],
   diagnostics: DiagnosticReport[],
-  options: { applyLabCorrection?: boolean } = {}
+  options: { applyLabCorrection?: boolean; currentYear?: number } = {}
 ): BlockMetrics {
+  const targetYear = options.currentYear ?? new Date().getFullYear();
   const plan = calculateSmartPmhPlan(block, {
+    currentYear: targetYear,
     applyLabCorrection: options.applyLabCorrection,
+    harvests,
   });
 
   const blockHarvests = harvests
@@ -124,7 +134,10 @@ export function calculateBlockMetrics(
     totalHarvestWeightKg > 0 ? Math.round(totalExpenseIdr / totalHarvestWeightKg) : 0;
 
   const recommendedSacksYear = plan.doses.reduce((sum, d) => sum + d.totalSacksYear, 0);
-  const blockFerts = fertilizations.filter((f) => f.block_id === block.id);
+  const yearPrefix = `${targetYear}-`;
+  const blockFerts = fertilizations.filter(
+    (f) => f.block_id === block.id && typeof f.date === 'string' && f.date.startsWith(yearPrefix)
+  );
   const realizedSacksYear = blockFerts.reduce(
     (sum, f) => sum + (Number.isFinite(f.sacks_used) ? Math.max(0, f.sacks_used) : 0),
     0
@@ -350,12 +363,33 @@ export function aggregateResearchMetrics(
   };
 }
 
-function escapeCsvCell(val: string | number): string {
-  const s = String(val);
-  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-    return `"${s.replace(/"/g, '""')}"`;
+function startsWithFormulaTrigger(str: string): boolean {
+  if (!str) return false;
+  const first = str[0];
+  if (first === '\t' || first === '\r') return true;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    const code = str.charCodeAt(i);
+    if (code <= 0x20 || /\s/.test(ch)) {
+      continue;
+    }
+    return ch === '=' || ch === '+' || ch === '-' || ch === '@';
   }
-  return s;
+  return false;
+}
+
+export function escapeCsvCell(val: string | number): string {
+  const raw = String(val);
+  const neutralized = typeof val === 'string' && startsWithFormulaTrigger(raw) ? `'${raw}` : raw;
+  if (
+    neutralized.includes(',') ||
+    neutralized.includes('"') ||
+    neutralized.includes('\n') ||
+    neutralized.includes('\r')
+  ) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
 }
 
 export function generateResearchCsv(rows: ResearcherRow[]): string {

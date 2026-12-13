@@ -2,11 +2,13 @@ import blueprint from '../../firebase-blueprint.json';
 import type {
   BlockProfile,
   CashbookEntry,
+  CustomNutrientProfile,
   DiagnosticReport,
   FertilizationLog,
   HarvestLog,
   LabCorrection,
 } from '../types/agronomy';
+import { sanitizeCustomNutrients } from '../utils/agronomyEngine';
 import { getLocalIsoDate, isValidIsoDate, round2 } from '../utils/formHelpers';
 
 type BlueprintProp = {
@@ -50,6 +52,12 @@ export function sanitizeDocId(raw: string): string {
 function clampString(val: string | undefined, maxLen: number, fallback = '-'): string {
   const trimmed = (val ?? '').trim();
   if (!trimmed) return fallback.slice(0, maxLen);
+  return trimmed.slice(0, maxLen);
+}
+
+function optionalString(val: string | undefined, maxLen: number): string | null {
+  const trimmed = (val ?? '').trim();
+  if (!trimmed) return null;
   return trimmed.slice(0, maxLen);
 }
 
@@ -124,6 +132,14 @@ export function buildFirestoreHarvestPayload(
     date: normalizeDate(h.date),
     bunches_count: Math.min(1000000, Math.max(1, Math.round(Number(h.bunches_count) || 1))),
     total_weight_kg: Math.min(10000000, Math.max(0.5, round2(Number(h.total_weight_kg) || 1))),
+    sorting_deduction_kg:
+      typeof h.sorting_deduction_kg === 'number' && Number.isFinite(h.sorting_deduction_kg)
+        ? Math.min(10000000, Math.max(0, round2(h.sorting_deduction_kg)))
+        : null,
+    loose_fruit_kg:
+      typeof h.loose_fruit_kg === 'number' && Number.isFinite(h.loose_fruit_kg)
+        ? Math.min(10000000, Math.max(0, round2(h.loose_fruit_kg)))
+        : null,
     price_per_kg_idr: Math.min(1000000, Math.max(1, Math.round(Number(h.price_per_kg_idr) || 1))),
     bjr: Math.min(200, Math.max(0, round2(Number(h.bjr) || 0))),
     rotation_days:
@@ -131,7 +147,7 @@ export function buildFirestoreHarvestPayload(
         ? Math.min(3650, Math.max(0, Math.round(h.rotation_days)))
         : null,
     gross_revenue_idr: Math.max(0, Math.round(Number(h.gross_revenue_idr) || 0)),
-    notes: h.notes ? clampString(h.notes, getMaxLen('HarvestLog', 'notes', 500), '') : null,
+    notes: optionalString(h.notes, getMaxLen('HarvestLog', 'notes', 500)),
   };
 }
 
@@ -139,6 +155,8 @@ export function buildFirestoreFertilizationPayload(
   f: FertilizationLog,
   ownerUid: string
 ): Record<string, unknown> {
+  const cleanNutrients: CustomNutrientProfile | null =
+    f.fertilizer_type === 'PUPUK_LAIN' ? sanitizeCustomNutrients(f.custom_nutrients) ?? null : null;
   return {
     id: sanitizeDocId(f.id),
     block_id: sanitizeDocId(f.block_id),
@@ -151,7 +169,11 @@ export function buildFirestoreFertilizationPayload(
     labor_cost_idr: Math.max(0, Math.round(Number(f.labor_cost_idr) || 0)),
     split_phase: clampString(f.split_phase, getMaxLen('FertilizationLog', 'split_phase', 100)),
     risk_override_confirmed: Boolean(f.risk_override_confirmed),
-    notes: f.notes ? clampString(f.notes, getMaxLen('FertilizationLog', 'notes', 500), '') : null,
+    risk_override_reason: f.risk_override_confirmed
+      ? optionalString(f.risk_override_reason, getMaxLen('FertilizationLog', 'risk_override_reason', 240))
+      : null,
+    custom_nutrients: cleanNutrients,
+    notes: optionalString(f.notes, getMaxLen('FertilizationLog', 'notes', 500)),
   };
 }
 
@@ -189,24 +211,116 @@ export function buildFirestoreDiagnosticPayload(
     symptom: d.symptom,
     spread_pattern: d.spread_pattern,
     has_gps_photo: Boolean(d.has_gps_photo),
-    photo_coords: d.photo_coords
-      ? clampString(d.photo_coords, getMaxLen('DiagnosticReport', 'photo_coords', 64), '')
-      : null,
+    photo_coords: optionalString(
+      d.photo_coords,
+      getMaxLen('DiagnosticReport', 'photo_coords', 64)
+    ),
+    photo_id: d.photo_id ? sanitizeDocId(d.photo_id) : null,
     has_fertilizer_history_12m: Boolean(d.has_fertilizer_history_12m),
     differential_checks_verified: checks,
     evidence_score: Math.min(100, Math.max(0, Number(d.evidence_score) || 0)),
     gate_tier: d.gate_tier,
     recheck_date: normalizeDate(d.recheck_date),
-    notes: d.notes ? clampString(d.notes, getMaxLen('DiagnosticReport', 'notes', 1000), '') : null,
+    notes: optionalString(d.notes, getMaxLen('DiagnosticReport', 'notes', 1000)),
     source_module: d.source_module ?? null,
-    condition_code: d.condition_code
-      ? clampString(d.condition_code, getMaxLen('DiagnosticReport', 'condition_code', 64), '')
-      : null,
-    condition_title: d.condition_title
-      ? clampString(d.condition_title, getMaxLen('DiagnosticReport', 'condition_title', 160), '')
-      : null,
+    condition_code: optionalString(
+      d.condition_code,
+      getMaxLen('DiagnosticReport', 'condition_code', 64)
+    ),
+    condition_title: optionalString(
+      d.condition_title,
+      getMaxLen('DiagnosticReport', 'condition_title', 160)
+    ),
     severity_level: d.severity_level ?? null,
+    applied_chemical_brand: optionalString(
+      d.applied_chemical_brand,
+      getMaxLen('DiagnosticReport', 'applied_chemical_brand', 120)
+    ),
+    applied_moa_code: optionalString(
+      d.applied_moa_code,
+      getMaxLen('DiagnosticReport', 'applied_moa_code', 64)
+    ),
+    applied_tank_summary: optionalString(
+      d.applied_tank_summary,
+      getMaxLen('DiagnosticReport', 'applied_tank_summary', 160)
+    ),
+    follow_up_days:
+      typeof d.follow_up_days === 'number' && Number.isFinite(d.follow_up_days)
+        ? Math.min(365, Math.max(1, Math.round(d.follow_up_days)))
+        : null,
+    follow_up_status: d.follow_up_status ?? null,
+    hotspot_row:
+      typeof d.hotspot_row === 'number' && Number.isFinite(d.hotspot_row) && d.hotspot_row >= 1
+        ? Math.min(500, Math.round(d.hotspot_row))
+        : null,
+    hotspot_palm:
+      typeof d.hotspot_palm === 'number' && Number.isFinite(d.hotspot_palm) && d.hotspot_palm >= 1
+        ? Math.min(500, Math.round(d.hotspot_palm))
+        : null,
+    hotspot_lat:
+      typeof d.hotspot_lat === 'number' &&
+      Number.isFinite(d.hotspot_lat) &&
+      d.hotspot_lat >= -90 &&
+      d.hotspot_lat <= 90
+        ? Number(d.hotspot_lat.toFixed(6))
+        : null,
+    hotspot_lng:
+      typeof d.hotspot_lng === 'number' &&
+      Number.isFinite(d.hotspot_lng) &&
+      d.hotspot_lng >= -180 &&
+      d.hotspot_lng <= 180
+        ? Number(d.hotspot_lng.toFixed(6))
+        : null,
+    hotspot_status: d.hotspot_status ?? null,
   };
 }
+
+const PHOTO_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const ALLOWED_PHOTO_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+
+export function buildFirestoreFieldPhotoPayload(
+  photo: {
+    id: string;
+    dataUrl: string;
+    mimeType: string;
+    sizeBytes: number;
+    originalName: string;
+    createdAt: string;
+  },
+  blockId: string,
+  ownerUid: string
+): Record<string, unknown> {
+  const maxDataUrlLen = getMaxLen('FieldPhoto', 'data_url', 260000);
+  const maxNameLen = getMaxLen('FieldPhoto', 'original_name', 120);
+  const cleanedDataUrl = String(photo.dataUrl ?? '').trim();
+  if (
+    cleanedDataUrl.length < 30 ||
+    cleanedDataUrl.length > maxDataUrlLen ||
+    !PHOTO_DATA_URL_REGEX.test(cleanedDataUrl)
+  ) {
+    throw new Error('Ukuran atau format foto melebihi batas sinkronisasi cloud (maks ~160 KB JPEG).');
+  }
+  const lowerMime = String(photo.mimeType ?? 'image/jpeg').trim().toLowerCase();
+  const mimeType = ALLOWED_PHOTO_MIME_TYPES.has(lowerMime) ? lowerMime : 'image/jpeg';
+  const rawDate = typeof photo.createdAt === 'string' ? photo.createdAt.slice(0, 10) : '';
+  const sizeBytes = Math.min(200000, Math.max(1, Math.round(Number(photo.sizeBytes) || 1)));
+
+  return {
+    id: sanitizeDocId(photo.id),
+    block_id: sanitizeDocId(blockId),
+    ownerUid: sanitizeDocId(ownerUid),
+    data_url: cleanedDataUrl,
+    mime_type: mimeType,
+    size_bytes: sizeBytes,
+    original_name: String(photo.originalName ?? 'foto-lapangan.jpg').trim().slice(0, maxNameLen),
+    created_at: normalizeDate(rawDate),
+  };
+}
+
 
 export { sanitizeLabCorrection };

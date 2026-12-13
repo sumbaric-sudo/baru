@@ -1,4 +1,5 @@
 import { auth } from './firebaseApp';
+export { isOfflineOrNetworkFirestoreError } from './firestoreErrorUtils';
 
 export enum OperationType {
   CREATE = 'create',

@@ -1,21 +1,75 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, Lock, RefreshCw, Sprout, X } from 'lucide-react';
 import { HeaderBar } from './components/HeaderBar';
 import { AuthGateView } from './components/AuthGateView';
-import { OnboardingSetupView } from './components/OnboardingSetupView';
 import { BottomNav } from './components/BottomNav';
-import { BerandaView } from './components/BerandaView';
-import { KebunPupukView } from './components/KebunPupukView';
-import { DokterSawitView } from './components/DokterSawitView';
-import { PanenKasView } from './components/PanenKasView';
-import { ResearcherDashboardView } from './components/ResearcherDashboardView';
-import { ResearcherAuthModal } from './components/ResearcherAuthModal';
 import { QuickActionModal, type QuickModalMode } from './components/QuickActionModal';
 import { ProfileSettingsModal } from './components/ProfileSettingsModal';
+import { OutboxQueueModal } from './components/OutboxQueueModal';
+import { RestoreBackupModal } from './components/RestoreBackupModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { useFirebase } from './firebase/FirebaseContext';
+import { useCoopSync } from './hooks/useCoopSync';
+import {
+  approveUserByAdmin,
+  deleteUserAccountPermanentlyByAdmin,
+  fetchAllUsersForAdmin,
+  grantAdminRoleByAdmin,
+  rejectUserByAdmin,
+  revokeAdminRoleByAdmin,
+  revokeUserApprovalByAdmin,
+  suspendUserByAdmin,
+} from './firebase/adminUsersSync';
 import { useFarmStore } from './store/useFarmStore';
-import type { ActiveTab, UserRole } from './types/agronomy';
+import type { ManagedUserRecord } from './utils/approvalUtils';
+import { saveCustomKioskSackPrices } from './utils/customFertilizerPrices';
+import { getLocalIsoDate } from './utils/formHelpers';
+import {
+  buildLocalBackupPayload,
+  serializeLocalBackupJson,
+  type BackupRestoreMode,
+  type ValidatedLocalBackupResult,
+} from './utils/localBackup';
+import { getAllCompressedPhotos } from './utils/photoStorage';
+import type {
+  ActiveTab,
+  FarmerViewMode,
+  UserRole,
+} from './types/agronomy';
+
+const OnboardingSetupView = lazy(() =>
+  import('./components/OnboardingSetupView').then((m) => ({ default: m.OnboardingSetupView }))
+);
+const BerandaView = lazy(() =>
+  import('./components/BerandaView').then((m) => ({ default: m.BerandaView }))
+);
+const KebunPupukView = lazy(() =>
+  import('./components/KebunPupukView').then((m) => ({ default: m.KebunPupukView }))
+);
+const DokterSawitView = lazy(() =>
+  import('./components/DokterSawitView').then((m) => ({ default: m.DokterSawitView }))
+);
+const PanenKasView = lazy(() =>
+  import('./components/PanenKasView').then((m) => ({ default: m.PanenKasView }))
+);
+const ResearcherDashboardView = lazy(() =>
+  import('./components/ResearcherDashboardView').then((m) => ({
+    default: m.ResearcherDashboardView,
+  }))
+);
+
+function ViewChunkFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-white rounded-2xl border border-slate-200/80 p-10 flex flex-col items-center justify-center gap-3 text-slate-600"
+    >
+      <Loader2 className="w-6 h-6 animate-spin text-[#1B4332]" aria-hidden="true" />
+      <span className="text-sm font-semibold">Memuat tampilan...</span>
+    </div>
+  );
+}
 
 const GMP_QUOTA_DOCS_URL =
   'https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors';
@@ -47,11 +101,19 @@ export default function App() {
     authReady,
     signingIn,
     isFirebaseAdmin,
+    approvalStatus,
+    approvalChecked,
+    isApproved,
+    applicantProfile,
+    approvalGateNotice,
     authError,
     clearAuthError,
+    clearApprovalGateNotice,
     signInWithGoogle,
     switchGoogleAccount,
     signOutFirebase,
+    updateApplicantProfile,
+    refreshApprovalStatus,
   } = useFirebase();
   const {
     state,
@@ -61,6 +123,8 @@ export default function App() {
     cloudSyncing,
     initialCloudLoaded,
     cloudSyncError,
+    weatherSyncing,
+    weatherSyncNotice,
     clearCloudSyncError,
     completeLocationOnboarding,
     resetLocationOnboarding,
@@ -71,24 +135,37 @@ export default function App() {
     setActiveTab,
     setSelectedBlockId,
     setWeatherCondition,
+    syncWeatherFromGps,
     toggleOfflineMode,
     syncOutboxNow,
     backupBlockToCloud,
     addBlock,
+    deleteBlock,
     updateBlockProfile,
     updateBlockLabCorrection,
     addHarvest,
+    updateHarvest,
+    deleteHarvest,
     addFertilization,
+    updateFertilization,
+    deleteFertilization,
     addCashbookEntry,
     updateCashbookEntry,
     deleteCashbookEntry,
     addDiagnosticReport,
+    addBatchDiagnosticReports,
+    updateDiagnosticFollowUp,
+    updateDiagnosticHotspotStatus,
+    deleteDiagnosticReport,
+    restoreLocalBackup,
   } = useFarmStore();
 
   const [quickModalOpen, setQuickModalOpen] = useState(false);
   const [quickModalMode, setQuickModalMode] = useState<QuickModalMode>('menu');
   const [fertFormSignal, setFertFormSignal] = useState(0);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [outboxModalOpen, setOutboxModalOpen] = useState(false);
+  const [restoreModalOpen, setRestoreModalOpen] = useState(false);
   const [profileSavedNotice, setProfileSavedNotice] = useState('');
   const [accountActionBusy, setAccountActionBusy] = useState(false);
   const [pendingAccountPrompt, setPendingAccountPrompt] = useState<{
@@ -97,11 +174,46 @@ export default function App() {
     errorMessage: string;
   } | null>(null);
 
-  // Server-issued Bearer token held strictly in React memory (never localStorage/sessionStorage)
-  const [researcherToken, setResearcherToken] = useState<string | null>(null);
-  const researcherTokenRef = useRef<string | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [managedUsers, setManagedUsers] = useState<ManagedUserRecord[]>([]);
+  const [managedUsersLoading, setManagedUsersLoading] = useState(false);
+  const [managedUsersError, setManagedUsersError] = useState('');
+  const [mutatingUserUid, setMutatingUserUid] = useState<string | null>(null);
+
+  const {
+    duesYear,
+    setDuesYear,
+    duesLoading,
+    duesError,
+    memberDuesYear,
+    setMemberDuesYear,
+    memberDuesLoading,
+    coopSettings,
+    coopFeedLoading,
+    coopFeedError,
+    kioskPrices,
+    coopOutbox,
+    pendingCoopOutboxCount,
+    effectiveCoopAnnouncements,
+    effectiveDuesRecords,
+    effectiveMemberDuesRecords,
+    flushCoopOutboxNow,
+    refreshCoopFeed,
+    refreshCoopDues,
+    handleSaveKioskPrices,
+    handleResetKioskPrices,
+    handleSaveDuesRecord,
+    handleSaveCoopSettings,
+    handleSaveAnnouncement,
+    handleDeleteAnnouncement,
+  } = useCoopSync({
+    userUid: user?.uid ?? null,
+    emailVerified: Boolean(user?.emailVerified),
+    authReady,
+    isApproved,
+    isFirebaseAdmin,
+    isOffline: state.isOffline,
+  });
 
   useEffect(() => {
     const handler = () => setMapsQuotaExceeded(true);
@@ -115,11 +227,21 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [profileSavedNotice]);
 
-  const isResearcherAuthenticated = Boolean(researcherToken);
+  const isResearcherAuthenticated = isFirebaseAdmin;
+  const canAccessExpertMode = isFirebaseAdmin;
+  const effectiveFarmerMode: FarmerViewMode = canAccessExpertMode
+    ? state.farmerMode
+    : 'sederhana';
   const effectiveRole: UserRole =
-    state.role === 'researcher_admin' && isResearcherAuthenticated
+    state.role === 'researcher_admin' && isFirebaseAdmin
       ? 'researcher_admin'
       : 'farmer_binaan';
+
+  useEffect(() => {
+    if (!canAccessExpertMode && state.farmerMode !== 'sederhana') {
+      setFarmerMode('sederhana');
+    }
+  }, [canAccessExpertMode, state.farmerMode, setFarmerMode]);
 
   // Strict privacy isolation: farmers ONLY see their own block(s); only verified Researcher/Owner sees all
   const visibleBlocks = useMemo(() => {
@@ -139,52 +261,351 @@ export default function App() {
     ? user.displayName || user.email || 'Akun Google'
     : null;
 
+  const handleChangeFarmerMode = useCallback(
+    (mode: FarmerViewMode) => {
+      if (!canAccessExpertMode) {
+        setFarmerMode('sederhana');
+        return;
+      }
+      setFarmerMode(mode);
+    },
+    [canAccessExpertMode, setFarmerMode]
+  );
+
+  const handleDownloadLocalBackup = useCallback(async () => {
+    const visibleBlockIdSet = new Set(visibleBlocks.map((b) => b.id));
+    const scopedBlocks =
+      effectiveRole === 'researcher_admin' ? state.blocks : visibleBlocks;
+    const scopedHarvests =
+      effectiveRole === 'researcher_admin'
+        ? state.harvests
+        : state.harvests.filter((h) => visibleBlockIdSet.has(h.block_id));
+    const scopedFertilizations =
+      effectiveRole === 'researcher_admin'
+        ? state.fertilizations
+        : state.fertilizations.filter((f) => visibleBlockIdSet.has(f.block_id));
+    const scopedCashbook =
+      effectiveRole === 'researcher_admin'
+        ? state.cashbook
+        : state.cashbook.filter((c) => visibleBlockIdSet.has(c.block_id));
+    const scopedDiagnostics =
+      effectiveRole === 'researcher_admin'
+        ? state.diagnostics
+        : state.diagnostics.filter((d) => visibleBlockIdSet.has(d.block_id));
+    const scopedOutbox =
+      effectiveRole === 'researcher_admin'
+        ? state.outbox
+        : state.outbox.filter((o) => !o.block_id || visibleBlockIdSet.has(o.block_id));
+
+    let allPhotos: Awaited<ReturnType<typeof getAllCompressedPhotos>> = {};
+    try {
+      allPhotos = await getAllCompressedPhotos();
+    } catch {
+      allPhotos = {};
+    }
+
+    const allowedPhotoIds = new Set(
+      scopedDiagnostics.map((d) => d.photo_id).filter((id): id is string => Boolean(id))
+    );
+    const scopedPhotos =
+      effectiveRole === 'researcher_admin'
+        ? allPhotos
+        : Object.fromEntries(
+            Object.entries(allPhotos).filter(([id]) => allowedPhotoIds.has(id))
+          );
+
+    const payload = buildLocalBackupPayload({
+      blocks: scopedBlocks,
+      harvests: scopedHarvests,
+      fertilizations: scopedFertilizations,
+      cashbook: scopedCashbook,
+      diagnostics: scopedDiagnostics,
+      outbox: scopedOutbox,
+      customKioskPrices: kioskPrices,
+      fieldPhotos: scopedPhotos,
+      accountLabel: firebaseUserName ?? user?.email ?? undefined,
+    });
+    const jsonText = serializeLocalBackupJson(payload);
+    const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `buku-pakar-sawit-cadangan-${getLocalIsoDate()}.json`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    setProfileSavedNotice(
+      `Cadangan data lokal (.json) berhasil diunduh (${payload.counts.blocks} blok, ${payload.counts.harvests} panen, ${payload.counts.fertilizations} pemupukan, ${payload.counts.photos} foto).`
+    );
+  }, [
+    effectiveRole,
+    firebaseUserName,
+    kioskPrices,
+    state.blocks,
+    state.cashbook,
+    state.diagnostics,
+    state.fertilizations,
+    state.harvests,
+    state.outbox,
+    user?.email,
+    visibleBlocks,
+  ]);
+
   const openQuickModal = (mode: QuickModalMode) => {
     if (!activeBlock) return;
     setQuickModalMode(mode);
     setQuickModalOpen(true);
   };
 
+  const stateRoleRef = useRef<UserRole>(state.role);
+  stateRoleRef.current = state.role;
+
+
+  const handleSyncAllOutbox = useCallback(() => {
+    syncOutboxNow();
+    void flushCoopOutboxNow();
+  }, [syncOutboxNow, flushCoopOutboxNow]);
+
+  const handleConfirmRestoreBackup = useCallback(
+    async (result: ValidatedLocalBackupResult, mode: BackupRestoreMode) => {
+      if (!result.payload) return;
+      if (result.payload.data.custom_kiosk_prices) {
+        const restoredPrices = saveCustomKioskSackPrices(
+          result.payload.data.custom_kiosk_prices,
+          user?.uid
+        );
+        handleSaveKioskPrices(restoredPrices);
+      }
+      const summary = await restoreLocalBackup(result.payload.data, mode);
+      const modeLabel = mode === 'replace' ? 'diganti dengan' : 'digabung dari';
+      const cloudHint =
+        summary.queuedCount > 0
+          ? ` ${summary.queuedCount} catatan dijadwalkan untuk sinkronisasi cloud.`
+          : '';
+      setProfileSavedNotice(
+        `Cadangan berhasil ${modeLabel} file JSON (${summary.blocks} blok, ${summary.harvests} panen, ${summary.fertilizations} pupuk, ${summary.cashbook} kas, ${summary.diagnostics} diagnosis, ${summary.photosRestored} foto).${cloudHint}`
+      );
+    },
+    [restoreLocalBackup, handleSaveKioskPrices, user?.uid]
+  );
+
   const lockResearcherSession = useCallback(() => {
-    const token = researcherTokenRef.current;
-    if (token) {
-      fetch('/api/researcher-auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => {});
+    if (stateRoleRef.current !== 'researcher_admin') {
+      return;
     }
-    researcherTokenRef.current = null;
-    setResearcherToken(null);
     setRole('farmer_binaan');
   }, [setRole]);
 
   const handleRequestRoleChange = (targetRole: UserRole) => {
     if (targetRole === 'researcher_admin') {
-      if (isResearcherAuthenticated) {
+      if (isFirebaseAdmin) {
         setRole('researcher_admin');
-      } else {
-        setAuthModalOpen(true);
+        void refreshFromCloud();
       }
       return;
     }
-    // Switching back to Petani Binaan locks researcher mode for confidentiality
     lockResearcherSession();
   };
 
   const handleTabChange = (tab: ActiveTab) => {
-    if (tab === 'peneliti' && !isResearcherAuthenticated) {
-      setAuthModalOpen(true);
+    if (tab === 'peneliti' && !isFirebaseAdmin) {
       return;
     }
     setActiveTab(tab);
   };
 
-  const handleAuthenticated = (token: string) => {
-    researcherTokenRef.current = token;
-    setResearcherToken(token);
-    setRole('researcher_admin');
-    void refreshFromCloud();
-  };
+  const refreshManagedUsers = useCallback(async () => {
+    if (!authReady || !user || !user.emailVerified || !isFirebaseAdmin) {
+      setManagedUsers([]);
+      setManagedUsersError('');
+      return;
+    }
+    setManagedUsersLoading(true);
+    setManagedUsersError('');
+    try {
+      const list = await fetchAllUsersForAdmin();
+      setManagedUsers(list);
+    } catch (err) {
+      setManagedUsersError(
+        err instanceof Error ? err.message : 'Gagal memuat daftar pengguna.'
+      );
+    } finally {
+      setManagedUsersLoading(false);
+    }
+  }, [authReady, user, isFirebaseAdmin]);
+
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !isFirebaseAdmin) {
+      setManagedUsers([]);
+      setManagedUsersError('');
+      return;
+    }
+    void refreshManagedUsers();
+  }, [authReady, user, isFirebaseAdmin, refreshManagedUsers]);
+
+
+  const pendingUsersCount = useMemo(
+    () => managedUsers.filter((u) => u.approvalStatus === 'pending').length,
+    [managedUsers]
+  );
+
+  const handleApproveUser = useCallback(
+    async (targetUid: string): Promise<boolean> => {
+      if (!user || !isFirebaseAdmin) return false;
+      setMutatingUserUid(targetUid);
+      setManagedUsersError('');
+      const targetRecord = managedUsers.find((u) => u.uid === targetUid);
+      try {
+        await approveUserByAdmin(targetUid, user.uid, targetRecord);
+        await refreshManagedUsers();
+        void refreshFromCloud();
+        return true;
+      } catch (err) {
+        setManagedUsersError(
+          err instanceof Error ? err.message : 'Gagal menyetujui pengguna.'
+        );
+        return false;
+      } finally {
+        setMutatingUserUid(null);
+      }
+    },
+    [user, isFirebaseAdmin, managedUsers, refreshManagedUsers, refreshFromCloud]
+  );
+
+  const handleRejectUser = useCallback(
+    async (targetUid: string, reason: string) => {
+      if (!user || !isFirebaseAdmin) return;
+      setMutatingUserUid(targetUid);
+      setManagedUsersError('');
+      const targetRecord = managedUsers.find((u) => u.uid === targetUid);
+      try {
+        await rejectUserByAdmin(targetUid, user.uid, reason, targetRecord);
+        await refreshManagedUsers();
+      } catch (err) {
+        setManagedUsersError(
+          err instanceof Error ? err.message : 'Gagal menolak pengguna.'
+        );
+      } finally {
+        setMutatingUserUid(null);
+      }
+    },
+    [user, isFirebaseAdmin, managedUsers, refreshManagedUsers]
+  );
+
+  const handleSuspendUser = useCallback(
+    async (targetUid: string, reason: string): Promise<boolean> => {
+      if (!user || !isFirebaseAdmin) return false;
+      setMutatingUserUid(targetUid);
+      setManagedUsersError('');
+      const targetRecord = managedUsers.find((u) => u.uid === targetUid);
+      try {
+        await suspendUserByAdmin(targetUid, user.uid, reason, targetRecord);
+        await refreshManagedUsers();
+        return true;
+      } catch (err) {
+        setManagedUsersError(
+          err instanceof Error
+            ? err.message
+            : 'Gagal membekukan sementara akses pengguna.'
+        );
+        return false;
+      } finally {
+        setMutatingUserUid(null);
+      }
+    },
+    [user, isFirebaseAdmin, managedUsers, refreshManagedUsers]
+  );
+
+  const handleRevokeUser = useCallback(
+    async (targetUid: string) => {
+      if (!user || !isFirebaseAdmin) return;
+      setMutatingUserUid(targetUid);
+      setManagedUsersError('');
+      try {
+        await revokeUserApprovalByAdmin(targetUid);
+        await refreshManagedUsers();
+      } catch (err) {
+        setManagedUsersError(
+          err instanceof Error ? err.message : 'Gagal mencabut akses pengguna.'
+        );
+      } finally {
+        setMutatingUserUid(null);
+      }
+    },
+    [user, isFirebaseAdmin, refreshManagedUsers]
+  );
+
+  const handleGrantAdmin = useCallback(
+    async (targetUid: string, targetEmail: string): Promise<boolean> => {
+      if (!user || !isFirebaseAdmin) return false;
+      setMutatingUserUid(targetUid);
+      setManagedUsersError('');
+      try {
+        await grantAdminRoleByAdmin(targetUid, targetEmail, user.uid);
+        await refreshManagedUsers();
+        setProfileSavedNotice('Hak Admin berhasil diberikan kepada akun terpilih.');
+        return true;
+      } catch (err) {
+        setManagedUsersError(
+          err instanceof Error ? err.message : 'Gagal mengangkat Admin baru.'
+        );
+        return false;
+      } finally {
+        setMutatingUserUid(null);
+      }
+    },
+    [user, isFirebaseAdmin, refreshManagedUsers]
+  );
+
+  const handleRevokeAdmin = useCallback(
+    async (targetUid: string): Promise<boolean> => {
+      if (!user || !isFirebaseAdmin) return false;
+      setMutatingUserUid(targetUid);
+      setManagedUsersError('');
+      try {
+        await revokeAdminRoleByAdmin(targetUid, user.uid);
+        await refreshManagedUsers();
+        setProfileSavedNotice('Hak Admin berhasil dicabut. Akun kembali menjadi petani biasa.');
+        return true;
+      } catch (err) {
+        setManagedUsersError(
+          err instanceof Error ? err.message : 'Gagal mencabut hak Admin.'
+        );
+        return false;
+      } finally {
+        setMutatingUserUid(null);
+      }
+    },
+    [user, isFirebaseAdmin, refreshManagedUsers]
+  );
+
+  const handleDeleteUser = useCallback(
+    async (targetUid: string): Promise<boolean> => {
+      if (!user || !isFirebaseAdmin) return false;
+      setMutatingUserUid(targetUid);
+      setManagedUsersError('');
+      try {
+        const result = await deleteUserAccountPermanentlyByAdmin(targetUid, user.uid);
+        await Promise.allSettled([refreshManagedUsers(), refreshFromCloud()]);
+        setProfileSavedNotice(
+          `Akun berhasil dihapus permanen (${result.deletedBlocksCount} blok kebun & ${result.deletedDuesCount} catatan iuran dibersihkan). Pengguna harus mendaftar ulang jika ingin mengakses aplikasi lagi.`
+        );
+        return true;
+      } catch (err) {
+        setManagedUsersError(
+          err instanceof Error
+            ? err.message
+            : 'Gagal menghapus permanen akun pengguna.'
+        );
+        return false;
+      } finally {
+        setMutatingUserUid(null);
+      }
+    },
+    [user, isFirebaseAdmin, refreshManagedUsers, refreshFromCloud]
+  );
 
   // Reset modal & researcher privilege state cleanly whenever Google account UID changes
   const prevUidRef = useRef<string | null>(user?.uid ?? null);
@@ -195,8 +616,8 @@ export default function App() {
       prevUidRef.current = nextUid;
       lockResearcherSession();
       setProfileModalOpen(false);
+      setOutboxModalOpen(false);
       setQuickModalOpen(false);
-      setAuthModalOpen(false);
       setPendingAccountPrompt(null);
       setAccountActionBusy(false);
       if (hadPreviousUser && nextUid) {
@@ -257,27 +678,56 @@ export default function App() {
     ]
   );
 
-  const handleSignOutImmediate = () => {
-    lockResearcherSession();
-    void signOutFirebase();
-  };
+  // Ensure any researcher token or open modals close immediately if user approval is revoked
+  useEffect(() => {
+    if (!isApproved) {
+      lockResearcherSession();
+      setProfileModalOpen(false);
+      setOutboxModalOpen(false);
+      setQuickModalOpen(false);
+    }
+  }, [isApproved, lockResearcherSession]);
 
-  // Step 0: Enforce mandatory Google Account registration / sign-in before using the app
-  if (!authReady || !user || !user.emailVerified) {
+  // Step 0: Enforce mandatory Google Account sign-in + Admin Approval Gate
+  // Verified pending/rejected users remain signed in while locked here so Admin approval auto-advances into Step 2 without re-login
+  if (!authReady || !user || !user.emailVerified || !approvalChecked || !isApproved) {
+    const isCheckingSession = !authReady || (Boolean(user) && !approvalChecked);
+    const waitingUser =
+      user && user.emailVerified && approvalChecked && !isApproved
+        ? {
+            uid: user.uid,
+            email: user.email || '',
+            displayName: user.displayName || user.email || 'Pengguna Google',
+            status: (approvalStatus === 'rejected'
+              ? 'rejected'
+              : approvalStatus === 'suspended'
+              ? 'suspended'
+              : 'pending') as 'pending' | 'rejected' | 'suspended',
+          }
+        : null;
     return (
       <>
-        <OfflineIndicator />
+        <OfflineIndicator respectTopSafeArea />
         <AuthGateView
-          isCheckingSession={!authReady}
+          isCheckingSession={isCheckingSession}
           signingIn={signingIn}
-          needsVerification={Boolean(authReady && user && !user.emailVerified)}
-          userEmail={user?.email}
           authError={authError}
+          approvalGateNotice={approvalGateNotice}
+          waitingUser={waitingUser}
+          applicantProfile={applicantProfile}
           onClearError={clearAuthError}
-          onSignInWithGoogle={() => {
-            void signInWithGoogle();
+          onClearApprovalNotice={clearApprovalGateNotice}
+          onSignInWithGoogle={(recognitionInput) => {
+            void signInWithGoogle(recognitionInput);
           }}
-          onSignOut={handleSignOutImmediate}
+          onSwitchAccount={() => {
+            void switchGoogleAccount();
+          }}
+          onSignOut={() => {
+            void signOutFirebase();
+          }}
+          onRefreshStatus={refreshApprovalStatus}
+          onUpdateIdentity={updateApplicantProfile}
         />
       </>
     );
@@ -404,14 +854,19 @@ export default function App() {
   if (needsOnboarding) {
     return (
       <>
-        <OfflineIndicator />
+        <OfflineIndicator respectTopSafeArea />
         {mapsQuotaBanner}
+        <Suspense fallback={<ViewChunkFallback />}>
         <OnboardingSetupView
+          key={user.uid}
           initialCloudLoaded={initialCloudLoaded}
           locationConfigured={locationConfigured}
           hasBlocks={visibleBlocks.length > 0}
           userDisplayName={user.displayName || ''}
           userEmail={user.email || ''}
+          initialFullName={applicantProfile.fullName}
+          initialVillageName={applicantProfile.villageName}
+          initialFarmerGroup={applicantProfile.farmerGroup}
           isFirebaseAdmin={isFirebaseAdmin}
           initialCoords={state.userCoords}
           syncErrorMessage={readableSyncOrAuthError}
@@ -424,7 +879,13 @@ export default function App() {
             addBlock(blockInput);
           }}
           onBackToLocation={resetLocationOnboarding}
-          onOpenResearcherAuth={() => setAuthModalOpen(true)}
+          onOpenResearcherAuth={() => {
+            if (!isFirebaseAdmin) return;
+            setRole('researcher_admin');
+            setActiveTab('peneliti');
+            void refreshFromCloud();
+            void refreshManagedUsers();
+          }}
           onSwitchAccount={() => {
             void executeAccountAction('switch_account');
           }}
@@ -433,29 +894,23 @@ export default function App() {
           }}
           accountActionBusy={accountActionBusy || signingIn}
         />
+        </Suspense>
 
-        <ResearcherAuthModal
-          isOpen={authModalOpen}
-          onClose={() => setAuthModalOpen(false)}
-          onAuthenticated={handleAuthenticated}
-        />
         {accountSyncPromptModal}
       </>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col pb-24 md:pb-10">
-      <OfflineIndicator />
-      {mapsQuotaBanner}
+    <div key={user.uid} className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col pb-24 md:pb-10">
       <HeaderBar
         role={effectiveRole}
-        farmerMode={state.farmerMode}
+        farmerMode={effectiveFarmerMode}
         activeTab={state.activeTab}
         blocks={visibleBlocks}
         selectedBlockId={activeBlock?.id ?? ''}
         isOffline={state.isOffline}
-        pendingOutboxCount={pendingOutboxCount}
+        pendingOutboxCount={pendingOutboxCount + pendingCoopOutboxCount}
         isResearcherAuthenticated={isResearcherAuthenticated}
         firebaseUserName={firebaseUserName}
         firebaseUserEmail={user.email}
@@ -463,13 +918,15 @@ export default function App() {
         isActiveBlockInCloud={isActiveBlockInCloud}
         cloudSyncing={cloudSyncing}
         accountActionBusy={accountActionBusy || signingIn}
+        pendingApprovalCount={isFirebaseAdmin ? pendingUsersCount : 0}
+        canAccessExpertMode={canAccessExpertMode}
         onChangeRole={handleRequestRoleChange}
         onLockResearcher={lockResearcherSession}
-        onChangeFarmerMode={setFarmerMode}
+        onChangeFarmerMode={handleChangeFarmerMode}
         onChangeTab={handleTabChange}
         onSelectBlock={setSelectedBlockId}
         onToggleOffline={toggleOfflineMode}
-        onSyncNow={syncOutboxNow}
+        onSyncNow={handleSyncAllOutbox}
         onRefreshCloud={() => {
           void refreshFromCloud();
         }}
@@ -477,6 +934,10 @@ export default function App() {
           if (activeBlock) {
             void backupBlockToCloud(activeBlock.id);
           }
+        }}
+        onOpenOutboxQueue={() => setOutboxModalOpen(true)}
+        onDownloadLocalBackup={() => {
+          void handleDownloadLocalBackup();
         }}
         onSignInGoogle={() => {
           void signInWithGoogle();
@@ -492,6 +953,12 @@ export default function App() {
           setProfileModalOpen(true);
         }}
       />
+      <OfflineIndicator
+        simulatedOffline={state.isOffline}
+        pendingOutboxCount={pendingOutboxCount + pendingCoopOutboxCount}
+        onOpenOutboxQueue={() => setOutboxModalOpen(true)}
+      />
+      {mapsQuotaBanner}
 
       {profileSavedNotice && (
         <div className="max-w-7xl w-full mx-auto px-4 md:px-6 pt-3">
@@ -541,6 +1008,7 @@ export default function App() {
       )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 md:px-6 py-6">
+        <Suspense fallback={<ViewChunkFallback />}>
         {state.activeTab === 'peneliti' && (
           effectiveRole === 'researcher_admin' ? (
             <ResearcherDashboardView
@@ -558,6 +1026,46 @@ export default function App() {
                 setActiveTab('beranda');
               }}
               onLockResearcher={lockResearcherSession}
+              isFirebaseAdmin={isFirebaseAdmin}
+              currentAdminUid={user.uid}
+              currentAdminName={firebaseUserName || user.email || 'Owner / Ketua Kelompok'}
+              users={managedUsers}
+              usersLoading={managedUsersLoading}
+              usersError={managedUsersError}
+              mutatingUserUid={mutatingUserUid}
+              pendingUsersCount={pendingUsersCount}
+              onRefreshUsers={() => {
+                void refreshManagedUsers();
+              }}
+              onApproveUser={handleApproveUser}
+              onSuspendUser={handleSuspendUser}
+              onRejectUser={handleRejectUser}
+              onRevokeUser={handleRevokeUser}
+              onGrantAdmin={handleGrantAdmin}
+              onRevokeAdmin={handleRevokeAdmin}
+              onDeleteUser={handleDeleteUser}
+              onDownloadLocalBackup={() => {
+                void handleDownloadLocalBackup();
+              }}
+              duesRecords={effectiveDuesRecords}
+              duesYear={duesYear}
+              coopSettings={coopSettings}
+              duesLoading={duesLoading}
+              duesError={duesError}
+              onChangeDuesYear={setDuesYear}
+              onRefreshDues={() => {
+                void refreshCoopDues();
+              }}
+              onSaveDuesRecord={handleSaveDuesRecord}
+              onSaveCoopSettings={handleSaveCoopSettings}
+              announcements={effectiveCoopAnnouncements}
+              announcementsLoading={coopFeedLoading}
+              announcementsError={coopFeedError}
+              onRefreshAnnouncements={() => {
+                void refreshCoopFeed();
+              }}
+              onSaveAnnouncement={handleSaveAnnouncement}
+              onDeleteAnnouncement={handleDeleteAnnouncement}
             />
           ) : (
             <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-8 text-center max-w-lg mx-auto space-y-4">
@@ -565,17 +1073,17 @@ export default function App() {
                 <Lock className="w-6 h-6" aria-hidden="true" />
               </div>
               <h1 className="text-xl font-extrabold text-[#0F172A]">
-                Dasbor Peneliti Dilindungi Password
+                Akses Khusus Admin Google
               </h1>
               <p className="text-sm text-slate-600">
-                Demi kerahasiaan data antar-petani, hanya Peneliti / Owner yang dapat memantau seluruh kebun binaan.
+                Demi kerahasiaan data antarpetani, dasbor Monitoring Riset hanya dapat dibuka oleh akun Google Admin / Owner yang terdaftar.
               </p>
               <button
                 type="button"
-                onClick={() => setAuthModalOpen(true)}
+                onClick={() => setActiveTab('beranda')}
                 className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-sm font-bold"
               >
-                Masukkan Password Peneliti
+                Kembali ke Beranda
               </button>
             </section>
           )
@@ -605,13 +1113,26 @@ export default function App() {
         {state.activeTab === 'beranda' && activeBlock && (
           <BerandaView
             block={activeBlock}
-            farmerMode={state.farmerMode}
+            farmerMode={effectiveFarmerMode}
+            canAccessExpertMode={canAccessExpertMode}
             weather={state.weather}
+            weatherSyncing={weatherSyncing}
+            weatherSyncNotice={weatherSyncNotice}
             harvests={state.harvests}
             fertilizations={state.fertilizations}
             cashbook={state.cashbook}
             diagnostics={state.diagnostics}
+            announcements={effectiveCoopAnnouncements}
+            coopSettings={coopSettings}
+            currentUserUid={user.uid}
+            memberDuesRecords={effectiveMemberDuesRecords}
+            memberDuesYear={memberDuesYear}
+            memberDuesLoading={memberDuesLoading}
+            onChangeMemberDuesYear={setMemberDuesYear}
             onChangeWeather={setWeatherCondition}
+            onRefreshWeather={() => {
+              void syncWeatherFromGps({ manual: true });
+            }}
             onOpenQuickHarvest={() => openQuickModal('harvest')}
             onGoToTab={(tab) => handleTabChange(tab)}
           />
@@ -620,9 +1141,13 @@ export default function App() {
         {state.activeTab === 'kebun' && activeBlock && (
           <KebunPupukView
             block={activeBlock}
-            farmerMode={state.farmerMode}
+            role={effectiveRole}
+            farmerMode={effectiveFarmerMode}
+            canAccessExpertMode={canAccessExpertMode}
             fertilizations={state.fertilizations}
+            harvests={state.harvests}
             openFertFormSignal={fertFormSignal}
+            onConsumeFertFormSignal={() => setFertFormSignal(0)}
             onAddBlock={addBlock}
             onOpenProfile={() => {
               setProfileSavedNotice('');
@@ -630,17 +1155,29 @@ export default function App() {
             }}
             onUpdateLab={updateBlockLabCorrection}
             onAddFertilization={addFertilization}
+            onUpdateFertilization={updateFertilization}
+            onDeleteFertilization={deleteFertilization}
+            kioskPrices={kioskPrices}
+            isOffline={state.isOffline}
+            onSaveKioskPrices={handleSaveKioskPrices}
+            onResetKioskPrices={handleResetKioskPrices}
           />
         )}
 
         {state.activeTab === 'dokter' && activeBlock && (
           <DokterSawitView
             block={activeBlock}
-            farmerMode={state.farmerMode}
+            farmerMode={effectiveFarmerMode}
+            canAccessExpertMode={canAccessExpertMode}
             fertilizations={state.fertilizations}
             diagnostics={state.diagnostics}
-            onChangeFarmerMode={setFarmerMode}
+            onChangeFarmerMode={handleChangeFarmerMode}
             onSaveDiagnosticReport={addDiagnosticReport}
+            onAddBatchDiagnosticReports={addBatchDiagnosticReports}
+            onAddCashEntry={addCashbookEntry}
+            onUpdateFollowUp={updateDiagnosticFollowUp}
+            onUpdateHotspotStatus={updateDiagnosticHotspotStatus}
+            onDeleteDiagnosticReport={deleteDiagnosticReport}
           />
         )}
 
@@ -648,24 +1185,30 @@ export default function App() {
           <PanenKasView
             block={activeBlock}
             role={effectiveRole}
-            farmerMode={state.farmerMode}
+            farmerMode={effectiveFarmerMode}
+            canAccessExpertMode={canAccessExpertMode}
             harvests={state.harvests}
             fertilizations={state.fertilizations}
             cashbook={state.cashbook}
             diagnostics={state.diagnostics}
             onOpenQuickHarvest={() => openQuickModal('harvest')}
+            onUpdateHarvest={updateHarvest}
+            onDeleteHarvest={deleteHarvest}
             onAddCashEntry={addCashbookEntry}
             onUpdateCashEntry={updateCashbookEntry}
             onDeleteCashEntry={deleteCashbookEntry}
-            onRequestResearcherAccess={() => handleRequestRoleChange('researcher_admin')}
+            onRequestResearcherAccess={
+              isFirebaseAdmin ? () => handleRequestRoleChange('researcher_admin') : undefined
+            }
           />
         )}
+        </Suspense>
       </main>
 
       <footer className="max-w-7xl w-full mx-auto px-4 md:px-6 pt-4 pb-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
         <div className="text-center sm:text-left space-y-0.5">
           <div>
-            Buku Pintar Sawit · Program Penelitian Agronomi &amp; Pengabdian Masyarakat
+            Buku Pakar Sawit · Program Penelitian Agronomi &amp; Pengabdian Masyarakat
           </div>
           <div className="font-semibold text-slate-700">
             Created and developed by Pebri Adrianto Prasetia
@@ -716,12 +1259,6 @@ export default function App() {
         />
       )}
 
-      <ResearcherAuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={handleAuthenticated}
-      />
-
       <ProfileSettingsModal
         isOpen={profileModalOpen}
         onClose={() => setProfileModalOpen(false)}
@@ -732,7 +1269,7 @@ export default function App() {
         role={effectiveRole}
         weather={state.weather}
         userCoords={state.userCoords}
-        pendingOutboxCount={pendingOutboxCount}
+        pendingOutboxCount={pendingOutboxCount + pendingCoopOutboxCount}
         isOffline={state.isOffline}
         lastSyncedAt={state.lastSyncedAt}
         cloudSyncing={cloudSyncing}
@@ -743,15 +1280,59 @@ export default function App() {
             `Profil & data kebun "${updates.block_name}" (${updates.farmer_name}) berhasil diperbarui.`
           );
         }}
+        onDeleteBlock={(blockId) => {
+          const targetName = visibleBlocks.find((b) => b.id === blockId)?.block_name ?? 'blok';
+          deleteBlock(blockId);
+          setProfileSavedNotice(
+            `Blok "${targetName}" telah dihapus${state.isOffline ? ' (menunggu sinkronisasi offline)' : ''}.`
+          );
+        }}
         onUpdateWeather={setWeatherCondition}
         onResetLocationOnboarding={resetLocationOnboarding}
-        onSyncNow={syncOutboxNow}
+        onSyncNow={handleSyncAllOutbox}
         onSwitchAccount={() => {
           void executeAccountAction('switch_account');
         }}
         onSignOutAccount={() => {
           void executeAccountAction('sign_out');
         }}
+        onDownloadLocalBackup={() => {
+          void handleDownloadLocalBackup();
+        }}
+        onOpenRestoreBackup={() => {
+          setProfileModalOpen(false);
+          setRestoreModalOpen(true);
+        }}
+      />
+
+      <OutboxQueueModal
+        isOpen={outboxModalOpen}
+        outbox={
+          effectiveRole === 'researcher_admin'
+            ? state.outbox
+            : state.outbox.filter(
+                (o) => !o.block_id || visibleBlocks.some((b) => b.id === o.block_id)
+              )
+        }
+        coopOutboxItems={coopOutbox}
+        blocks={visibleBlocks}
+        isOffline={state.isOffline}
+        cloudSyncing={cloudSyncing}
+        onClose={() => setOutboxModalOpen(false)}
+        onSyncNow={handleSyncAllOutbox}
+        onDownloadLocalBackup={() => {
+          void handleDownloadLocalBackup();
+        }}
+        onOpenRestoreBackup={() => {
+          setOutboxModalOpen(false);
+          setRestoreModalOpen(true);
+        }}
+      />
+
+      <RestoreBackupModal
+        isOpen={restoreModalOpen}
+        onClose={() => setRestoreModalOpen(false)}
+        onConfirmRestore={handleConfirmRestoreBackup}
       />
       {accountSyncPromptModal}
     </div>

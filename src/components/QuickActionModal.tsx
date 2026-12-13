@@ -32,9 +32,11 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
   const [mode, setMode] = useState<QuickModalMode>(initialMode);
   const [blockId, setBlockId] = useState<string>(selectedBlockId);
   const [date, setDate] = useState<string>(() => getLocalIsoDate());
-  const [bunchesCount, setBunchesCount] = useState<string>('120');
-  const [totalWeightKg, setTotalWeightKg] = useState<string>('2400');
-  const [pricePerKgIdr, setPricePerKgIdr] = useState<string>('2850');
+  const [bunchesCount, setBunchesCount] = useState<string>('');
+  const [totalWeightKg, setTotalWeightKg] = useState<string>('');
+  const [sortingDeductionKg, setSortingDeductionKg] = useState<string>('');
+  const [looseFruitKg, setLooseFruitKg] = useState<string>('');
+  const [pricePerKgIdr, setPricePerKgIdr] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const wasOpenRef = React.useRef(false);
 
@@ -46,6 +48,11 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
         : (blocks[0]?.id ?? '');
       setBlockId(validId);
       setDate(getLocalIsoDate());
+      setBunchesCount('');
+      setTotalWeightKg('');
+      setPricePerKgIdr('');
+      setSortingDeductionKg('');
+      setLooseFruitKg('');
       setErrorMsg('');
     }
     wasOpenRef.current = isOpen;
@@ -72,6 +79,12 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
   const bunchesNum = parseLocaleNumber(bunchesCount);
   const weightNumRaw = parseLocaleNumber(totalWeightKg);
   const weightNum = Number.isFinite(weightNumRaw) ? round2(weightNumRaw) : Number.NaN;
+  const deductionRaw =
+    sortingDeductionKg.trim() === '' ? 0 : parseLocaleNumber(sortingDeductionKg);
+  const deductionNum = Number.isFinite(deductionRaw) ? round2(deductionRaw) : Number.NaN;
+  const looseRaw = looseFruitKg.trim() === '' ? undefined : parseLocaleNumber(looseFruitKg);
+  const looseNum =
+    looseRaw === undefined ? undefined : Number.isFinite(looseRaw) ? round2(looseRaw) : Number.NaN;
   const priceNum = parseLocaleNumber(pricePerKgIdr);
 
   const preview = useMemo(
@@ -81,9 +94,10 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
         Number.isFinite(weightNum) ? weightNum : 0,
         Number.isFinite(priceNum) ? Math.round(priceNum) : 0,
         date,
-        blockHistory
+        blockHistory,
+        Number.isFinite(deductionNum) ? Math.max(0, deductionNum) : 0
       ),
-    [bunchesNum, weightNum, priceNum, date, blockHistory]
+    [bunchesNum, weightNum, priceNum, date, blockHistory, deductionNum]
   );
 
   if (!isOpen) return null;
@@ -107,6 +121,14 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
       setErrorMsg('Berat TBS (kg) wajib antara 0,5 sampai 10.000.000 kg.');
       return;
     }
+    if (!Number.isFinite(deductionNum) || deductionNum < 0 || deductionNum > weightNum) {
+      setErrorMsg('Potongan sortasi/refaksi harus antara 0 sampai tidak melebihi berat TBS.');
+      return;
+    }
+    if (looseNum !== undefined && (!Number.isFinite(looseNum) || looseNum < 0 || looseNum > 10000000)) {
+      setErrorMsg('Berat brondolan wajib berupa angka positif (maks. 10.000.000 kg).');
+      return;
+    }
     const roundedPrice = Math.round(priceNum);
     if (!Number.isFinite(priceNum) || roundedPrice < 1 || roundedPrice > 1000000) {
       setErrorMsg('Harga jual TBS (Rp/kg) wajib antara Rp 1 sampai Rp 1.000.000/kg.');
@@ -117,6 +139,8 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
       date,
       bunches_count: roundedBunches,
       total_weight_kg: weightNum,
+      sorting_deduction_kg: preview.sortingDeductionKg > 0 ? preview.sortingDeductionKg : undefined,
+      loose_fruit_kg: looseNum !== undefined && looseNum > 0 ? looseNum : undefined,
       price_per_kg_idr: roundedPrice,
       bjr: preview.bjr,
       rotation_days: preview.rotationDays,
@@ -136,7 +160,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
       }}
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-end md:items-center justify-center p-0 md:p-4"
     >
-      <div className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl border border-slate-200 shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl border border-slate-200 shadow-xl overflow-hidden max-h-[90dvh] flex flex-col pb-[env(safe-area-inset-bottom)] md:pb-0">
         <div className="md:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2.5" aria-hidden="true" />
         <div className="px-5 py-3.5 md:py-4 border-b border-slate-200 flex items-center justify-between">
           <h2 id="quick-modal-title" className="text-lg font-bold text-[#0F172A]">
@@ -252,6 +276,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
                     step={1}
                     value={bunchesCount}
                     onChange={(e) => setBunchesCount(e.target.value)}
+                    placeholder="Contoh: 120"
                     required
                     className="w-full min-h-[48px] px-3 py-2 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold tabular-nums"
                   />
@@ -261,7 +286,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="harvest-weight" className="block text-sm font-semibold text-[#0F172A] mb-1">
-                    Berat TBS (kg)
+                    Berat TBS Kotor (kg)
                   </label>
                   <input
                     id="harvest-weight"
@@ -271,6 +296,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
                     step="any"
                     value={totalWeightKg}
                     onChange={(e) => setTotalWeightKg(e.target.value)}
+                    placeholder="Contoh: 2400"
                     required
                     className="w-full min-h-[48px] px-3 py-2 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold tabular-nums"
                   />
@@ -287,8 +313,44 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
                     step="any"
                     value={pricePerKgIdr}
                     onChange={(e) => setPricePerKgIdr(e.target.value)}
+                    placeholder="Contoh: 2850"
                     required
                     className="w-full min-h-[48px] px-3 py-2 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="harvest-sorting-deduction" className="block text-xs font-bold text-slate-700 mb-1">
+                    Potongan / Refaksi Pabrik (kg, opsional)
+                  </label>
+                  <input
+                    id="harvest-sorting-deduction"
+                    type="number"
+                    min={0}
+                    max={10000000}
+                    step="any"
+                    placeholder="Contoh: 50"
+                    value={sortingDeductionKg}
+                    onChange={(e) => setSortingDeductionKg(e.target.value)}
+                    className="w-full min-h-[46px] px-3 py-2 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="harvest-loose-fruit" className="block text-xs font-bold text-slate-700 mb-1">
+                    Brondolan (kg, opsional)
+                  </label>
+                  <input
+                    id="harvest-loose-fruit"
+                    type="number"
+                    min={0}
+                    max={10000000}
+                    step="any"
+                    placeholder="Contoh: 35"
+                    value={looseFruitKg}
+                    onChange={(e) => setLooseFruitKg(e.target.value)}
+                    className="w-full min-h-[46px] px-3 py-2 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold tabular-nums"
                   />
                 </div>
               </div>
@@ -312,12 +374,28 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-600">Pendapatan Kotor</div>
+                    <div className="text-xs text-slate-600">
+                      {preview.sortingDeductionKg > 0 ? 'Pendapatan Bersih' : 'Pendapatan Kotor'}
+                    </div>
                     <div className="text-base font-bold text-[#2D6A4F] tabular-nums">
                       {formatIdr(preview.grossRevenueIdr)}
                     </div>
                   </div>
                 </div>
+                {(preview.sortingDeductionKg > 0 || (looseNum !== undefined && Number.isFinite(looseNum) && looseNum > 0)) && (
+                  <div className="text-xs text-slate-600 pt-1.5 border-t border-slate-200 tabular-nums flex flex-wrap gap-x-3 gap-y-1">
+                    {preview.sortingDeductionKg > 0 && (
+                      <span>
+                        Berat Netto: <strong className="text-[#0F172A]">{preview.netWeightKg.toLocaleString('id-ID')} kg</strong> (pot. {preview.sortingDeductionKg.toLocaleString('id-ID')} kg)
+                      </span>
+                    )}
+                    {looseNum !== undefined && Number.isFinite(looseNum) && looseNum > 0 && (
+                      <span>
+                        Brondolan: <strong className="text-[#0F172A]">{looseNum.toLocaleString('id-ID')} kg</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {errorMsg && (

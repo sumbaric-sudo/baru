@@ -90,7 +90,7 @@ export const SYMPTOM_PROTOCOLS: Record<VisualSymptomId, SymptomProtocol> = {
       'Verifikasi ulang cek diferensial tembus cahaya & riwayat pemupukan MOP 12 bulan terakhir.',
     ],
     verifiedProtocolSteps: [
-      'Berikan koreksi MOP / KCl terkalibrasi (+0.50 kg/pokok di atas dosis dasar atau sesuai LSU #17) pada piringan bersih.',
+      'Berikan koreksi MOP / KCl terkalibrasi (+0,50 kg/pokok di atas dosis dasar atau sesuai LSU #17) pada piringan bersih.',
       'Jika kondisi tanah gambut/berpasir, bagi koreksi menjadi 2 kali tabur berjarak 2 bulan.',
       'Periksa kadar Mg (Dolomit) sebelum menambah MOP tinggi untuk mencegah antagonisme K–Mg.',
     ],
@@ -124,7 +124,7 @@ export const SYMPTOM_PROTOCOLS: Record<VisualSymptomId, SymptomProtocol> = {
       'Cek riwayat pemberian Dolomit & MOP dalam 12 bulan terakhir (waspada antagonisme K–Mg).',
     ],
     verifiedProtocolSteps: [
-      'Aplikasikan Dolomit / Kieserit terkalibrasi 1.0–1.5 kg/pokok merata di piringan.',
+      'Aplikasikan Dolomit / Kieserit terkalibrasi 1,0–1,5 kg/pokok merata di piringan.',
       'WAJIB beri jeda minimal 14 hari sebelum/sesudah aplikasi Urea, ZA, atau SP-36.',
       'Jadwalkan evaluasi visual pelepah baru pada bulan ke-3 setelah aplikasi.',
     ],
@@ -135,7 +135,7 @@ export const SYMPTOM_PROTOCOLS: Record<VisualSymptomId, SymptomProtocol> = {
     title: 'Defisiensi Boron (B)',
     category: 'Hara',
     recommendedZone: 'spear_young_fronds',
-    visualDescription: 'Ujung anak daun pucuk melipat seperti kait (Hook Leaf) atau mengkerut (Crinkle Leaf).',
+    visualDescription: 'Ujung anak daun pucuk melipat seperti kait (Hook Leaf) atau mengerut (Crinkle Leaf).',
     differentialChecks: [
       {
         id: 'b_hook_shape',
@@ -327,6 +327,80 @@ export function addMonthsToIsoDate(isoDate: string, months: number): string {
   return `${String(targetYear).padStart(4, '0')}-${mm}-${dd}`;
 }
 
+export function addDaysToIsoDate(isoDate: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  const d = match
+    ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+    : new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  d.setUTCDate(d.getUTCDate() + Math.round(days));
+  return d.toISOString().slice(0, 10);
+}
+
+export function diffIsoDays(fromIso: string, toIso: string): number | null {
+  const m1 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fromIso.trim());
+  const m2 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(toIso.trim());
+  if (!m1 || !m2) return null;
+  const t1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const t2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return Math.round((t2 - t1) / 86_400_000);
+}
+
+export type FollowUpUrgency = 'overdue' | 'due_today' | 'upcoming_soon' | 'scheduled' | 'completed';
+
+export interface DiagnosticFollowUpItem {
+  report: DiagnosticReport;
+  title: string;
+  daysRemaining: number | null;
+  urgency: FollowUpUrgency;
+}
+
+export function evaluateBlockFollowUps(
+  diagnostics: DiagnosticReport[],
+  blockId: string,
+  todayIso: string
+): DiagnosticFollowUpItem[] {
+  return diagnostics
+    .filter((d) => d.block_id === blockId)
+    .map((report): DiagnosticFollowUpItem => {
+      const disp = resolveDiagnosticDisplay(report);
+      if (report.follow_up_status === 'completed') {
+        return {
+          report,
+          title: disp.title,
+          daysRemaining: null,
+          urgency: 'completed',
+        };
+      }
+      const diff = report.recheck_date ? diffIsoDays(todayIso, report.recheck_date) : null;
+      let urgency: FollowUpUrgency = 'scheduled';
+      if (diff !== null) {
+        if (diff < 0) urgency = 'overdue';
+        else if (diff === 0) urgency = 'due_today';
+        else if (diff <= 3) urgency = 'upcoming_soon';
+      }
+      return {
+        report,
+        title: disp.title,
+        daysRemaining: diff,
+        urgency,
+      };
+    })
+    .sort((a, b) => {
+      const rank: Record<FollowUpUrgency, number> = {
+        overdue: 0,
+        due_today: 1,
+        upcoming_soon: 2,
+        scheduled: 3,
+        completed: 4,
+      };
+      if (rank[a.urgency] !== rank[b.urgency]) {
+        return rank[a.urgency] - rank[b.urgency];
+      }
+      return a.report.recheck_date.localeCompare(b.report.recheck_date);
+    });
+}
+
 export type ScreeningMode = 'simple' | 'expert';
 export type ScreeningConfidenceTier = 'low' | 'mid' | 'high';
 
@@ -403,7 +477,7 @@ export function evaluateHaraScreening(
     status = 'Pola kompatibel untuk skrining';
     tier = 'mid';
     message = item.treatmentConfirmationRequired
-      ? 'Bukti visual/konteks cukup untuk skrining, tetapi konfirmasi teknis/analitik tetap diperlukan sebelum corrective treatment.'
+      ? 'Bukti visual/konteks cukup untuk skrining, tetapi konfirmasi teknis/analitik tetap diperlukan sebelum tindakan koreksi.'
       : 'Pola cukup kompatibel untuk skrining, tetapi belum merupakan diagnosis final.';
   } else if (score >= Math.max(3, threshold - 2)) {
     status = 'Indikasi awal';
@@ -583,6 +657,7 @@ export function mapOptToReportBase(optId: OptConditionId): {
   const item = OPT_DIAGNOSIS_DATA[optId];
   const criticalOpts: OptConditionId[] = [
     'ganoderma',
+    'layu_fusarium',
     'busuk_pucuk',
     'ulat_api',
     'ulat_kantong',
@@ -590,9 +665,9 @@ export function mapOptToReportBase(optId: OptConditionId): {
   ];
 
   const zone: FrondZone =
-    optId === 'ganoderma' || optId === 'rayap'
+    optId === 'ganoderma' || optId === 'rayap' || optId === 'layu_fusarium'
       ? 'trunk_base_roots'
-      : optId === 'oryctes' || optId === 'busuk_pucuk'
+      : optId === 'oryctes' || optId === 'busuk_pucuk' || optId === 'penyakit_tajuk'
         ? 'spear_young_fronds'
         : optId === 'marasmius' ||
             optId === 'tirathaba' ||
@@ -602,11 +677,13 @@ export function mapOptToReportBase(optId: OptConditionId): {
           : 'lower_old_fronds';
 
   const symptom: VisualSymptomId =
-    optId === 'ganoderma' || optId === 'rayap'
+    optId === 'ganoderma' || optId === 'rayap' || optId === 'layu_fusarium'
       ? 'ganoderma_bsr'
       : optId === 'oryctes' || optId === 'busuk_pucuk'
         ? 'oryctes_v_cut'
-        : 'nettle_caterpillar_ulat_api';
+        : optId === 'penyakit_tajuk'
+          ? 'b_deficiency_hook_leaf'
+          : 'nettle_caterpillar_ulat_api';
 
   return {
     symptom,
@@ -633,4 +710,146 @@ export function getOptTreatmentCard(optId: OptConditionId): HamaTreatmentCard {
     HAMA_TREATMENT_DATA[0]
   );
 }
+
+export interface HaraCardDiagnosisConfig {
+  cardIndex: number;
+  defaultNutrientId: HaraNutrientId;
+  expertNutrientIds: HaraNutrientId[];
+}
+
+const HARA_CARD_PROTOCOL_MAP: HaraCardDiagnosisConfig[] = [
+  { cardIndex: 0, defaultNutrientId: 'N', expertNutrientIds: ['N'] },
+  { cardIndex: 1, defaultNutrientId: 'P', expertNutrientIds: ['P'] },
+  { cardIndex: 2, defaultNutrientId: 'K', expertNutrientIds: ['K'] },
+  { cardIndex: 3, defaultNutrientId: 'Mg', expertNutrientIds: ['Mg'] },
+  { cardIndex: 4, defaultNutrientId: 'B', expertNutrientIds: ['B'] },
+  { cardIndex: 5, defaultNutrientId: 'CuZn', expertNutrientIds: ['CuZn', 'Cu', 'Zn'] },
+  {
+    cardIndex: 6,
+    defaultNutrientId: 'CuZn',
+    expertNutrientIds: ['CuZn', 'Cu', 'Zn', 'Fe', 'S'],
+  },
+];
+
+export function resolveHaraCardProtocol(cardIndex: number): HaraCardDiagnosisConfig {
+  return (
+    HARA_CARD_PROTOCOL_MAP[cardIndex] ?? {
+      cardIndex: 0,
+      defaultNutrientId: 'N',
+      expertNutrientIds: ['N'],
+    }
+  );
+}
+
+export function resolveHaraTableRowTarget(rowTag: string): {
+  cardIndex: number;
+  nutrientId: HaraNutrientId;
+} {
+  const normalized = rowTag.trim().toLowerCase();
+  if (normalized === 'n') return { cardIndex: 0, nutrientId: 'N' };
+  if (normalized === 'p') return { cardIndex: 1, nutrientId: 'P' };
+  if (normalized === 'k') return { cardIndex: 2, nutrientId: 'K' };
+  if (normalized === 'mg') return { cardIndex: 3, nutrientId: 'Mg' };
+  if (normalized === 'b') return { cardIndex: 4, nutrientId: 'B' };
+  if (normalized === 'cu/zn') return { cardIndex: 5, nutrientId: 'CuZn' };
+  if (normalized.startsWith('cu')) return { cardIndex: 5, nutrientId: 'Cu' };
+  if (normalized.startsWith('zn')) return { cardIndex: 6, nutrientId: 'Zn' };
+  if (normalized.startsWith('fe')) return { cardIndex: 6, nutrientId: 'Fe' };
+  if (normalized.startsWith('s')) return { cardIndex: 6, nutrientId: 'S' };
+  return { cardIndex: 0, nutrientId: 'N' };
+}
+
+export function resolveEffectiveHaraNutrient(
+  requestedId: HaraNutrientId,
+  config: HaraCardDiagnosisConfig,
+  mode: ScreeningMode
+): HaraNutrientId {
+  if (mode === 'simple') {
+    const item = HARA_DIAGNOSIS_DATA[requestedId];
+    if (!item || item.simpleHidden) {
+      return config.defaultNutrientId;
+    }
+    return config.defaultNutrientId;
+  }
+  return config.expertNutrientIds.includes(requestedId)
+    ? requestedId
+    : config.defaultNutrientId;
+}
+
+export function sanitizeHaraCheckedMapForMode(
+  checkedMap: Partial<Record<HaraNutrientId, number[]>>,
+  mode: ScreeningMode
+): Partial<Record<HaraNutrientId, number[]>> {
+  if (mode === 'expert') return checkedMap;
+  const next: Partial<Record<HaraNutrientId, number[]>> = {};
+  (Object.keys(checkedMap) as HaraNutrientId[]).forEach((nutrientId) => {
+    const indices = checkedMap[nutrientId];
+    if (!indices || indices.length === 0) return;
+    const proto = HARA_DIAGNOSIS_DATA[nutrientId];
+    if (!proto || proto.simpleHidden) return;
+    const visible = indices.filter((idx) => Boolean(proto.checks[idx]) && !proto.checks[idx].expert);
+    if (visible.length > 0) {
+      next[nutrientId] = visible;
+    }
+  });
+  return next;
+}
+
+const HAMA_CARD_OPT_ORDER: OptConditionId[] = [
+  'pestalotiopsis',
+  'ganoderma',
+  'oryctes',
+  'busuk_pucuk',
+  'ulat_api',
+  'ulat_kantong',
+  'rayap',
+  'marasmius',
+  'curvularia',
+  'anthracnose',
+  'tirathaba',
+  'tikus',
+  'rhabdocelus',
+  'layu_fusarium',
+  'penyakit_tajuk',
+];
+
+export function resolveOptIdForHamaCard(cardIndex: number): OptConditionId {
+  return HAMA_CARD_OPT_ORDER[cardIndex] ?? 'pestalotiopsis';
+}
+
+export function sanitizeOptCheckedMapForMode(
+  checkedMap: Partial<Record<OptConditionId, number[]>>,
+  mode: ScreeningMode
+): Partial<Record<OptConditionId, number[]>> {
+  if (mode === 'expert') return checkedMap;
+  const next: Partial<Record<OptConditionId, number[]>> = {};
+  (Object.keys(checkedMap) as OptConditionId[]).forEach((optId) => {
+    const indices = checkedMap[optId];
+    if (!indices || indices.length === 0) return;
+    const proto = OPT_DIAGNOSIS_DATA[optId];
+    if (!proto) return;
+    const visible = indices.filter((idx) => Boolean(proto.checks[idx]) && !proto.checks[idx].expert);
+    if (visible.length > 0) {
+      next[optId] = visible;
+    }
+  });
+  return next;
+}
+
+export function buildDiagnosticLogNotes(
+  userNotes: string,
+  fallbackActionText: string,
+  docPhotoName?: string
+): string {
+  const trimmedUser = userNotes.trim();
+  const baseText = trimmedUser || fallbackActionText.trim();
+  if (!docPhotoName || !docPhotoName.trim()) {
+    return baseText.slice(0, 1000);
+  }
+  const cleanFile = docPhotoName.trim().slice(0, 80);
+  const docTag = `[Foto dokumentasi: ${cleanFile}]`;
+  const combined = baseText ? `${baseText} ${docTag}` : docTag;
+  return combined.slice(0, 1000);
+}
+
 

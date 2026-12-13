@@ -12,10 +12,17 @@ import {
   TrendingUp,
   ArrowRight,
   MapPin,
+  CalendarClock,
+  Droplets,
+  RefreshCw,
+  WifiOff,
 } from 'lucide-react';
 import type {
   BlockProfile,
   CashbookEntry,
+  CoopAnnouncement,
+  CoopDuesRecord,
+  CoopSettings,
   DiagnosticReport,
   FarmerViewMode,
   FertilizationLog,
@@ -28,17 +35,36 @@ import {
   calculateBlockMetrics,
   formatIdr,
 } from '../utils/farmMetrics';
-import { calculateSmartPmhPlan } from '../utils/agronomyEngine';
+import { evaluateBlockFollowUps } from '../utils/diagnosticEngine';
+import { getLocalIsoDate } from '../utils/formHelpers';
+import {
+  calculateAnnualFertilizationProgress,
+  calculateSmartPmhPlan,
+} from '../utils/agronomyEngine';
+import { formatWeatherFetchTimestamp } from '../utils/weatherEngine';
+import { BerandaAnnouncementsPanel } from './BerandaAnnouncementsPanel';
+import { MemberDuesCard } from './MemberDuesCard';
 
 interface BerandaViewProps {
   block: BlockProfile;
   farmerMode: FarmerViewMode;
+  canAccessExpertMode?: boolean;
   weather: WeatherState;
+  weatherSyncing?: boolean;
+  weatherSyncNotice?: string;
   harvests: HarvestLog[];
   fertilizations: FertilizationLog[];
   cashbook: CashbookEntry[];
   diagnostics: DiagnosticReport[];
+  announcements?: CoopAnnouncement[];
+  coopSettings?: CoopSettings | null;
+  currentUserUid?: string;
+  memberDuesRecords?: CoopDuesRecord[];
+  memberDuesYear?: number;
+  memberDuesLoading?: boolean;
+  onChangeMemberDuesYear?: (year: number) => void;
   onChangeWeather: (status: WeatherWindowStatus, rainfall7d: number, dryDays: number) => void;
+  onRefreshWeather?: () => void;
   onOpenQuickHarvest: () => void;
   onGoToTab: (tab: 'kebun' | 'dokter' | 'panen') => void;
 }
@@ -46,19 +72,30 @@ interface BerandaViewProps {
 export const BerandaView: React.FC<BerandaViewProps> = ({
   block,
   farmerMode,
+  canAccessExpertMode = false,
   weather,
+  weatherSyncing = false,
+  weatherSyncNotice = '',
   harvests,
   fertilizations,
   cashbook,
   diagnostics,
+  announcements = [],
+  coopSettings = null,
+  currentUserUid = '',
+  memberDuesRecords = [],
+  memberDuesYear,
+  memberDuesLoading = false,
+  onChangeMemberDuesYear,
   onChangeWeather,
+  onRefreshWeather,
   onOpenQuickHarvest,
   onGoToTab,
 }) => {
-  const applyLab = farmerMode === 'profesional';
+  const applyLab = canAccessExpertMode && farmerMode === 'profesional';
   const plan = useMemo(
-    () => calculateSmartPmhPlan(block, { applyLabCorrection: applyLab }),
-    [block, applyLab]
+    () => calculateSmartPmhPlan(block, { applyLabCorrection: applyLab, harvests }),
+    [block, applyLab, harvests]
   );
 
   const metrics = useMemo(
@@ -69,9 +106,29 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
     [block, harvests, fertilizations, cashbook, diagnostics, applyLab]
   );
 
+  const annualProgress = useMemo(
+    () =>
+      calculateAnnualFertilizationProgress(block, fertilizations, {
+        applyLabCorrection: applyLab,
+        harvests,
+      }),
+    [block, fertilizations, applyLab, harvests]
+  );
+
   const monthlyData = useMemo(
     () => buildMonthlyChartData(block.id, harvests, cashbook),
     [block.id, harvests, cashbook]
+  );
+
+  const todayIso = getLocalIsoDate();
+  const pendingOptFollowUps = useMemo(
+    () =>
+      evaluateBlockFollowUps(diagnostics, block.id, todayIso).filter(
+        (item) =>
+          item.urgency !== 'completed' &&
+          (item.report.source_module === 'hama' || Boolean(item.report.applied_moa_code))
+      ),
+    [diagnostics, block.id, todayIso]
   );
 
   const [hoveredMonthKey, setHoveredMonthKey] = useState<string | null>(null);
@@ -144,25 +201,30 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
         </div>
       </section>
 
-      {/* Banner Weather Gatekeeper */}
+      {/* Banner Weather Gatekeeper (Otomatis GPS + Cache Offline + Mode Manual) */}
       <section
-        aria-label="Weather Gatekeeper Jendela Pemupukan"
-        className={`rounded-2xl border p-4 md:p-5 shadow-xs transition-colors ${
+        aria-label="Weather Gatekeeper Jendela Pemupukan dan Semprot"
+        data-testid="weather-gatekeeper-card"
+        className={`rounded-2xl border p-4 md:p-5 shadow-xs space-y-4 transition-colors ${
           weather.status === 'OPTIMAL'
             ? 'bg-gradient-to-r from-emerald-50/80 to-white border-[#2D6A4F]/35 text-[#1B4332]'
             : weather.status === 'DELAY_HEAVY_RAIN'
             ? 'bg-gradient-to-r from-[#FDECEC] to-white border-[#9B2226]/40 text-[#9B2226]'
+            : weather.status === 'UNKNOWN'
+            ? 'bg-gradient-to-r from-slate-100/90 to-white border-slate-300 text-slate-800'
             : 'bg-gradient-to-r from-[#FDF6E7] to-white border-[#B58328]/45 text-[#7A5512]'
         }`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                 weather.status === 'OPTIMAL'
                   ? 'bg-[#1B4332]/10 text-[#1B4332]'
                   : weather.status === 'DELAY_HEAVY_RAIN'
                   ? 'bg-[#9B2226]/10 text-[#9B2226]'
+                  : weather.status === 'UNKNOWN'
+                  ? 'bg-slate-200 text-slate-700'
                   : 'bg-[#B58328]/15 text-[#B58328]'
               }`}
             >
@@ -170,74 +232,306 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
                 <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
               ) : weather.status === 'DELAY_HEAVY_RAIN' ? (
                 <ShieldAlert className="w-5 h-5" aria-hidden="true" />
+              ) : weather.status === 'UNKNOWN' ? (
+                <WifiOff className="w-5 h-5" aria-hidden="true" />
               ) : (
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               )}
             </div>
-            <div>
-              <div className="text-sm font-extrabold">
-                Weather Gatekeeper:{' '}
-                {weather.status === 'OPTIMAL'
-                  ? 'Jendela Pemupukan Optimal'
-                  : weather.status === 'DELAY_HEAVY_RAIN'
-                  ? 'TUNDA PEMUPUKAN — Hujan Lebat (>120 mm)'
-                  : 'TUNDA PEMUPUKAN — Kekeringan Lahan'}
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-extrabold">
+                  Weather Gatekeeper:{' '}
+                  {weather.status === 'OPTIMAL'
+                    ? 'Jendela Pemupukan Optimal'
+                    : weather.status === 'DELAY_HEAVY_RAIN'
+                    ? 'TUNDA PEMUPUKAN — Hujan Lebat (>120 mm)'
+                    : weather.status === 'UNKNOWN'
+                    ? 'CUACA BELUM TERVERIFIKASI — Cek Lahan Secara Langsung'
+                    : 'TUNDA PEMUPUKAN — Kekeringan Lahan'}
+                </span>
+                <span
+                  data-testid="weather-source-badge"
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                    weather.source === 'auto_gps'
+                      ? 'bg-white border-[#2D6A4F]/35 text-[#1B4332]'
+                      : weather.source === 'cached_offline' || weather.source === 'unavailable'
+                      ? 'bg-[#FDF6E7] border-[#B58328]/50 text-[#7A5512]'
+                      : 'bg-white border-slate-300 text-slate-700'
+                  }`}
+                >
+                  {(weather.source === 'cached_offline' || weather.source === 'unavailable') && (
+                    <WifiOff className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  )}
+                  {weather.source === 'auto_gps'
+                    ? 'Otomatis GPS Blok'
+                    : weather.source === 'cached_offline'
+                    ? 'Cache Offline Tersimpan'
+                    : weather.source === 'unavailable'
+                    ? 'Gagal Terhubung Layanan Cuaca'
+                    : 'Mode Manual'}
+                </span>
               </div>
-              <p className="text-sm mt-1 opacity-90 tabular-nums leading-relaxed">
+
+              <p className="text-sm opacity-90 tabular-nums leading-relaxed">
                 {weather.status === 'OPTIMAL' &&
-                  `Curah hujan 7 hari terakhir ${weather.rainfall_7d_mm} mm (${weather.dry_days_consecutive} hari kering). Tanah lembap ideal untuk penaburan pupuk.`}
+                  `Curah hujan 7 hari terakhir ${weather.rainfall_7d_mm} mm (${weather.dry_days_consecutive} hari kering). Tanah lembap ideal untuk penaburan pupuk Urea/KCl.`}
                 {weather.status === 'DELAY_HEAVY_RAIN' &&
                   `Curah hujan 7 hari mencapai ${weather.rainfall_7d_mm} mm (>120 mm). Risiko tinggi pencucian hara (run-off & leaching). Tunda tabur hingga hujan mereda.`}
                 {weather.status === 'DELAY_DROUGHT' &&
                   `Sudah ${weather.dry_days_consecutive} hari tanpa hujan memadai (curah hujan ${weather.rainfall_7d_mm} mm). Risiko penguapan Urea & pupuk tidak larut.`}
+                {weather.status === 'UNKNOWN' &&
+                  'Data curah hujan terbaru belum tersedia (offline atau timeout). Aplikasi tidak memakai nilai optimal palsu — periksa kondisi cuaca kebun secara langsung atau pilih manual di samping.'}
               </p>
+
+              {/* Spray Readiness & GPS Telemetry Metadata */}
+              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs tabular-nums">
+                {(() => {
+                  const sprayStatus =
+                    weather.spray_window_status ??
+                    (weather.status === 'UNKNOWN'
+                      ? 'BELUM_TERVERIFIKASI'
+                      : weather.status === 'DELAY_HEAVY_RAIN'
+                      ? 'TUNDA_SEMPROT'
+                      : 'AMAN_SEMPROT');
+                  const sprayStyle =
+                    sprayStatus === 'AMAN_SEMPROT'
+                      ? 'bg-emerald-50 border-[#2D6A4F]/40 text-[#1B4332]'
+                      : sprayStatus === 'WASPADA_HUJAN'
+                      ? 'bg-[#FDF6E7] border-[#B58328]/50 text-[#7A5512]'
+                      : sprayStatus === 'BELUM_TERVERIFIKASI'
+                      ? 'bg-white border-slate-300 text-slate-700'
+                      : 'bg-[#FDECEC] border-[#9B2226]/50 text-[#9B2226]';
+                  const sprayLabel =
+                    sprayStatus === 'AMAN_SEMPROT'
+                      ? 'Aman Semprot & Tabur'
+                      : sprayStatus === 'WASPADA_HUJAN'
+                      ? 'Waspada Hujan Sore'
+                      : sprayStatus === 'BELUM_TERVERIFIKASI'
+                      ? 'Belum Terverifikasi — Cek Langsung'
+                      : 'Tunda Semprot — Berisiko Terbilas Hujan';
+                  return (
+                    <span
+                      data-testid="spray-window-badge"
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold ${sprayStyle}`}
+                    >
+                      <Droplets className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Jendela Semprot: {sprayLabel}</span>
+                    </span>
+                  );
+                })()}
+                {(weather.coords_label ||
+                  (block.center_lat !== null && block.center_lng !== null)) && (
+                  <span className="text-slate-600 font-medium inline-flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      GPS:{' '}
+                      {weather.coords_label ||
+                        `${block.center_lat?.toFixed(4)}, ${block.center_lng?.toFixed(4)}`}
+                    </span>
+                  </span>
+                )}
+                {weather.last_fetched_at && (
+                  <span className="text-slate-600 font-medium">
+                    · Diperbarui: {formatWeatherFetchTimestamp(weather.last_fetched_at)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
-          <div
-            role="group"
-            aria-label="Simulasi Kondisi Cuaca Kebun"
-            className="inline-flex flex-wrap items-center gap-1.5 bg-white/80 p-1 rounded-xl border border-slate-200/80 shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeWeather('OPTIMAL', 54, 2)}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
-                weather.status === 'OPTIMAL'
-                  ? 'bg-[#1B4332] text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
+          <div className="flex flex-col items-stretch lg:items-end gap-2 shrink-0">
+            {onRefreshWeather && (
+              <button
+                type="button"
+                onClick={onRefreshWeather}
+                disabled={weatherSyncing}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-60 transition-colors"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-[#1B4332] shrink-0 ${weatherSyncing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{weatherSyncing ? 'Memperbarui Cuaca...' : 'Perbarui Cuaca GPS'}</span>
+              </button>
+            )}
+
+            <div
+              role="group"
+              aria-label="Penyesuaian Manual Kondisi Cuaca Kebun"
+              className="inline-flex flex-wrap items-center gap-1.5 bg-white/85 p-1 rounded-xl border border-slate-200/80"
             >
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Optimal (54 mm)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeWeather('DELAY_HEAVY_RAIN', 148, 0)}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
-                weather.status === 'DELAY_HEAVY_RAIN'
-                  ? 'bg-[#9B2226] text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <CloudRain className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Hujan &gt;120 mm</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeWeather('DELAY_DROUGHT', 4, 16)}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
-                weather.status === 'DELAY_DROUGHT'
-                  ? 'bg-[#B58328] text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Kekeringan (16 hr)</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => onChangeWeather('OPTIMAL', 54, 2)}
+                className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                  weather.status === 'OPTIMAL'
+                    ? 'bg-[#1B4332] text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Optimal (54 mm)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeWeather('DELAY_HEAVY_RAIN', 148, 0)}
+                className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                  weather.status === 'DELAY_HEAVY_RAIN'
+                    ? 'bg-[#9B2226] text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <CloudRain className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Hujan &gt;120 mm</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeWeather('DELAY_DROUGHT', 4, 16)}
+                className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                  weather.status === 'DELAY_DROUGHT'
+                    ? 'bg-[#B58328] text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Kekeringan (16 hr)</span>
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* 7-Day Forecast Strip + Blank-Spot Notice */}
+        {(weatherSyncNotice || (weather.daily_forecast && weather.daily_forecast.length > 0)) && (
+          <div className="pt-3 border-t border-slate-200/75 space-y-2.5">
+            {weatherSyncNotice && (
+              <div className="px-3 py-2 rounded-xl bg-white/80 border border-slate-200 text-xs font-semibold text-slate-700">
+                {weatherSyncNotice}
+              </div>
+            )}
+
+            {weather.daily_forecast && weather.daily_forecast.length > 0 && (
+              <div
+                data-testid="weather-7d-forecast"
+                className="bg-white/85 rounded-xl border border-slate-200/90 p-3 space-y-2.5"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-xs text-slate-700 tabular-nums">
+                  <span className="font-extrabold text-[#0F172A]">
+                    Prakiraan Hujan 7 Hari ke Depan
+                  </span>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs">
+                    <span>
+                      Hari ini: <strong className="text-[#0F172A]">{weather.forecast_today_mm ?? 0} mm</strong>
+                    </span>
+                    <span className="text-slate-300" aria-hidden="true">·</span>
+                    <span>
+                      3 hr: <strong className="text-[#0F172A]">{weather.forecast_next_3d_mm ?? 0} mm</strong>
+                    </span>
+                    <span className="text-slate-300" aria-hidden="true">·</span>
+                    <span>
+                      7 hr: <strong className="text-[#0F172A]">{weather.forecast_next_7d_mm ?? 0} mm</strong>
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 min-[360px]:grid-cols-4 sm:grid-cols-7 gap-2 sm:gap-1.5 text-center tabular-nums">
+                  {weather.daily_forecast.slice(0, 7).map((pt) => {
+                    const dayShort = pt.date.slice(5);
+                    const highRain = pt.rain_mm >= 10;
+                    const modRain = pt.rain_mm >= 2.5 && pt.rain_mm < 10;
+                    return (
+                      <div
+                        key={pt.date}
+                        className={`rounded-lg px-2 py-2 sm:px-1.5 sm:py-2 border text-xs sm:text-[11px] leading-tight ${
+                          highRain
+                            ? 'bg-[#FDECEC] border-[#9B2226]/35 text-[#9B2226]'
+                            : modRain
+                            ? 'bg-[#FDF6E7] border-[#B58328]/40 text-[#7A5512]'
+                            : 'bg-emerald-50/70 border-emerald-200 text-[#1B4332]'
+                        }`}
+                      >
+                        <div className="font-bold whitespace-nowrap">{dayShort}</div>
+                        <div className="font-extrabold mt-0.5 whitespace-nowrap">
+                          {pt.rain_mm.toFixed(0)} mm
+                        </div>
+                        {pt.rain_prob_pct !== null && (
+                          <div className="text-[10px] opacity-80 mt-0.5 whitespace-nowrap">
+                            {pt.rain_prob_pct}%
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
+
+      {/* Papan Pengumuman & Jadwal Kelompok Tani */}
+      <BerandaAnnouncementsPanel
+        block={block}
+        announcements={announcements}
+        coopSettings={coopSettings}
+      />
+
+      {/* Status Iuran Kas Bulanan Anggota */}
+      {currentUserUid && onChangeMemberDuesYear && (
+        <MemberDuesCard
+          uid={currentUserUid}
+          records={memberDuesRecords}
+          year={memberDuesYear ?? new Date().getFullYear()}
+          coopSettings={coopSettings}
+          loading={memberDuesLoading}
+          onChangeYear={onChangeMemberDuesYear}
+        />
+      )}
+
+      {/* Pending 7-14 Day Dokter Sawit OPT Follow-Up Reminder */}
+      {pendingOptFollowUps.length > 0 && (() => {
+        const top = pendingOptFollowUps[0];
+        const isUrgent = top.urgency === 'overdue' || top.urgency === 'due_today';
+        const statusText =
+          top.urgency === 'overdue'
+            ? `Terlewat ${Math.abs(top.daysRemaining ?? 1)} hari (jadwal ${top.report.recheck_date})`
+            : top.urgency === 'due_today'
+              ? `Jatuh tempo hari ini (${top.report.recheck_date})`
+              : `${top.daysRemaining} hari lagi (${top.report.recheck_date})`;
+        return (
+          <section
+            aria-label="Pengingat Cek Ulang OPT Dokter Sawit"
+            data-testid="beranda-opt-followup-banner"
+            className={`rounded-2xl border p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              isUrgent
+                ? 'border-[#9B2226]/40 bg-[#FDECEC]/85 text-[#9B2226]'
+                : 'border-[#B58328]/45 bg-[#FDF6E7]/85 text-[#7A5512]'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <CalendarClock className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-0.5 text-xs sm:text-sm">
+                <div className="font-extrabold">
+                  Pengingat Cek Ulang OPT ({pendingOptFollowUps.length} jadwal aktif): {top.title}
+                </div>
+                <p className="opacity-90 leading-relaxed tabular-nums">
+                  Jadwal pantau ulang: <strong>{statusText}</strong>
+                  {top.report.applied_chemical_brand
+                    ? ` · Aplikasi terakhir: ${top.report.applied_chemical_brand}${top.report.applied_moa_code ? ` (${top.report.applied_moa_code}) — rotasi bahan aktif bila perlu semprot ulang.` : '.'}`
+                    : '.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onGoToTab('dokter')}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+            >
+              <span>Buka Dokter Sawit</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </button>
+          </section>
+        );
+      })()}
 
       {/* Non-Certified Seed Warning Banner (if applicable) */}
       {plan.isHypotheticalBlanket && (
@@ -348,6 +642,124 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Highlight Target vs Realisasi Pemupukan Tahunan */}
+      <section
+        data-testid="beranda-annual-fert-progress"
+        aria-label="Ringkasan Target dan Realisasi Pemupukan Tahunan"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A] tracking-tight">
+                Target vs Realisasi Pemupukan {annualProgress.year}
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-[#2D6A4F]/30 text-xs font-extrabold text-[#1B4332] tabular-nums">
+                {annualProgress.overallPct}% Tahun · {annualProgress.activePeriodLabel}
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600 mt-1 tabular-nums">
+              Sudah ditabur setara{' '}
+              <strong className="text-[#1B4332]">
+                {annualProgress.realizedEquivalentKg.toLocaleString('id-ID')} kg
+              </strong>{' '}
+              dari target{' '}
+              <strong className="text-[#0F172A]">
+                {annualProgress.targetKgYear.toLocaleString('id-ID')} kg
+              </strong>{' '}
+              ({annualProgress.targetSacksYear} sak/thn). Sisa tahun berjalan:{' '}
+              <strong className="text-[#9B2226]">
+                {annualProgress.remainingKgYear.toLocaleString('id-ID')} kg
+              </strong>
+              {' · '}Target s.d. periode ini:{' '}
+              <strong className="text-[#2D6A4F]">{annualProgress.toDatePct}%</strong>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onGoToTab('kebun')}
+            className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 bg-[#F8FAFC] hover:bg-emerald-50 text-xs font-bold text-[#1B4332] inline-flex items-center justify-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 transition-colors"
+          >
+            <span>Lihat Rincian &amp; Riwayat</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] rounded-full transition-all duration-300"
+            style={{ width: `${annualProgress.overallPct}%` }}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          {annualProgress.items.map((item) => {
+            const shortName =
+              item.type === 'UREA'
+                ? 'Urea'
+                : item.type === 'RP'
+                ? 'RP (Fosfat)'
+                : item.type === 'MOP'
+                ? 'MOP / KCl'
+                : item.type === 'DOLOMIT'
+                ? 'Dolomit'
+                : 'Borat';
+            return (
+              <div
+                key={item.type}
+                className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-1 text-xs font-bold">
+                  <span className="text-[#0F172A] truncate">{shortName}</span>
+                  <span
+                    className={`tabular-nums shrink-0 ${
+                      item.completionPct >= 100
+                        ? 'text-[#1B4332]'
+                        : item.completionPct > 0
+                        ? 'text-[#2D6A4F]'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {item.completionPct}%
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      item.completionPct >= 100 ? 'bg-[#1B4332]' : 'bg-[#2D6A4F]'
+                    }`}
+                    style={{ width: `${item.completionPct}%` }}
+                  />
+                </div>
+                <div className="text-[11px] text-slate-600 tabular-nums leading-tight">
+                  {item.realizedKg.toLocaleString('id-ID')} /{' '}
+                  {item.targetKgYear.toLocaleString('id-ID')} kg
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {(annualProgress.nutrientRemoval?.adjustmentApplied ||
+          annualProgress.mappedCustomOtherKg > 0) && (
+          <div className="px-4 py-2.5 bg-emerald-50/60 border-t border-emerald-200/70 text-[11px] text-[#1B4332] leading-relaxed flex flex-col gap-0.5">
+            {annualProgress.nutrientRemoval?.adjustmentApplied && (
+              <span>
+                <strong>Penyesuaian Hara Terangkut Panen:</strong>{' '}
+                {annualProgress.nutrientRemoval.explanation}
+              </span>
+            )}
+            {annualProgress.mappedCustomOtherKg > 0 && (
+              <span>
+                <strong>Pupuk Khusus Terhitung:</strong>{' '}
+                {annualProgress.mappedCustomOtherKg.toLocaleString('id-ID')} kg (
+                {annualProgress.mappedCustomOtherSacks} sak) kategori Pupuk Lain telah dikonversi ke target tahunan.
+              </span>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Synchronized Charts Section */}
@@ -681,8 +1093,8 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
         </div>
       </section>
 
-      {/* Mode Profesional Extra Diagnostic & Cost Card */}
-      {farmerMode === 'profesional' && (
+      {/* Mode Profesional Extra Diagnostic & Cost Card (Admin/Owner Only) */}
+      {canAccessExpertMode && farmerMode === 'profesional' && (
         <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>

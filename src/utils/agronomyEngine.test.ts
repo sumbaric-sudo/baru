@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  calculateAnnualFertilizationProgress,
   calculateSmartPmhPlan,
   checkFertilizerIncompatibility,
   classifyLand,
   convertSingleFertilizer,
   convertSingleFertilizerByOption,
   convertToCompoundNpk,
+  deriveBlockStageDefaults,
   getAgeGroup,
 } from './agronomyEngine';
 import {
@@ -33,8 +35,10 @@ import {
   buildMonthlyChartData,
   calculateBlockMetrics,
   calculateHarvestPreview,
+  escapeCsvCell,
   generateResearchCsv,
 } from './farmMetrics';
+import { isOfflineOrNetworkFirestoreError } from '../firebase/firestoreErrorUtils';
 import type { BlockProfile, FertilizationLog, HarvestLog } from '../types/agronomy';
 
 test('classifyLand follows PRD soil and topography rules', () => {
@@ -47,13 +51,21 @@ test('classifyLand follows PRD soil and topography rules', () => {
   assert.equal(classifyLand('pmk', 'flat'), 'S2');
 });
 
-test('getAgeGroup resolves TBM and TM brackets accurately', () => {
+test('getAgeGroup & deriveBlockStageDefaults map 2026 planting year to TBM 1 (never TBM 0)', () => {
+  assert.equal(getAgeGroup(2026, 2026).ageGroup, 'TBM_1');
   assert.equal(getAgeGroup(2025, 2026).ageGroup, 'TBM_1');
   assert.equal(getAgeGroup(2024, 2026).ageGroup, 'TBM_2');
   assert.equal(getAgeGroup(2023, 2026).ageGroup, 'TBM_3');
   assert.equal(getAgeGroup(2020, 2026).ageGroup, 'TM_MUDA');
   assert.equal(getAgeGroup(2015, 2026).ageGroup, 'TM_PRIMA');
   assert.equal(getAgeGroup(2008, 2026).ageGroup, 'TM_TUA');
+
+  const curYearStage = deriveBlockStageDefaults(2026, 2026);
+  assert.equal(curYearStage.ageGroup, 'TBM_1');
+  assert.equal(curYearStage.simpleStage, 'TBM_1');
+  assert.equal(curYearStage.expertPhase, 'TBM_1');
+  assert.equal(curYearStage.isCurrentYearPlanting, true);
+  assert.equal(curYearStage.isFuturePlanting, false);
 });
 
 test('calculateSmartPmhPlan applies TM Prima base matrix, 0.75 calibration, split rules, and sack rounding', () => {
@@ -178,6 +190,18 @@ test('checkFertilizerIncompatibility guards 21-day Dolomit-Urea/ZA, 14-day Dolom
   assert.equal(sp36Day10.hasConflict, true);
   assert.ok(sp36Day10.summary.includes('fiksasi fosfat'));
 
+  const rp27Day10 = checkFertilizerIncompatibility('RP_27', '2026-03-11', existingLogs);
+  assert.equal(rp27Day10.hasConflict, true);
+  assert.equal(rp27Day10.riskLevel, 'MEDIUM_WARN');
+  assert.equal(rp27Day10.requiredMinGapDays, 14);
+
+  const rp26Day10 = checkFertilizerIncompatibility('RP_26', '2026-03-11', existingLogs);
+  assert.equal(rp26Day10.hasConflict, true);
+  assert.equal(rp26Day10.riskLevel, 'MEDIUM_WARN');
+
+  const kieseriteSameDay = checkFertilizerIncompatibility('KIESERITE_25', '2026-03-01', existingLogs);
+  assert.equal(kieseriteSameDay.hasConflict, false);
+
   const mopSameDay = checkFertilizerIncompatibility('MOP', '2026-03-01', existingLogs);
   assert.equal(mopSameDay.hasConflict, false);
 
@@ -192,6 +216,128 @@ test('checkFertilizerIncompatibility guards 21-day Dolomit-Urea/ZA, 14-day Dolom
   assert.equal(boratSameDay.hasConflict, false);
   assert.equal(boratSameDay.riskLevel, 'NO_PHYSICAL_MIX');
   assert.ok((boratSameDay.noPhysicalMixNotices ?? []).some((n) => n.includes('DILARANG dicampur kering')));
+
+  // Expanded multi-pair rules: Dolomit <-> NPK (21d HIGH_BLOCK), Dolomit <-> Borat (14d MEDIUM_WARN),
+  // Kieserite <-> MOP (14d MEDIUM_WARN), Urea <-> SP36 (7d MEDIUM_WARN), Urea <-> MOP (7d MEDIUM_WARN)
+  const npkAfterDolomit = checkFertilizerIncompatibility('NPK_13_6_27_4', '2026-03-10', existingLogs);
+  assert.equal(npkAfterDolomit.hasConflict, true);
+  assert.equal(npkAfterDolomit.riskLevel, 'HIGH_BLOCK');
+  assert.equal(npkAfterDolomit.requiredMinGapDays, 21);
+
+  const boratAfterDolomit = checkFertilizerIncompatibility('BORAT', '2026-03-10', existingLogs);
+  assert.equal(boratAfterDolomit.hasConflict, true);
+  assert.equal(boratAfterDolomit.riskLevel, 'MEDIUM_WARN');
+  assert.equal(boratAfterDolomit.requiredMinGapDays, 14);
+
+  const kiesLog: FertilizationLog[] = [
+    {
+      ...existingLogs[0],
+      id: 'f-kies',
+      fertilizer_type: 'KIESERITE_25',
+    },
+  ];
+  const mopAfterKies = checkFertilizerIncompatibility('MOP', '2026-03-08', kiesLog);
+  assert.equal(mopAfterKies.hasConflict, true);
+  assert.equal(mopAfterKies.riskLevel, 'MEDIUM_WARN');
+  assert.equal(mopAfterKies.requiredMinGapDays, 14);
+
+  const ureaLog: FertilizationLog[] = [
+    {
+      ...existingLogs[0],
+      id: 'f-urea',
+      fertilizer_type: 'UREA',
+    },
+  ];
+  const sp36AfterUrea = checkFertilizerIncompatibility('SP36', '2026-03-04', ureaLog);
+  assert.equal(sp36AfterUrea.hasConflict, true);
+  assert.equal(sp36AfterUrea.riskLevel, 'MEDIUM_WARN');
+  assert.equal(sp36AfterUrea.requiredMinGapDays, 7);
+
+  const mopAfterUrea = checkFertilizerIncompatibility('MOP', '2026-03-05', ureaLog);
+  assert.equal(mopAfterUrea.hasConflict, true);
+  assert.equal(mopAfterUrea.riskLevel, 'MEDIUM_WARN');
+  assert.equal(mopAfterUrea.requiredMinGapDays, 7);
+
+  const mopAfterUreaDay7Safe = checkFertilizerIncompatibility('MOP', '2026-03-08', ureaLog);
+  assert.equal(mopAfterUreaDay7Safe.hasConflict, false);
+});
+
+test('calculateAnnualFertilizationProgress computes target vs realized per core fertilizer including NPK equivalents and semester share', () => {
+  const block: BlockProfile = {
+    id: 'b-prog',
+    farmer_name: 'Petani Uji',
+    village_name: 'Desa Maju',
+    farmer_group_code: 'KT-01',
+    treatment_cohort: 'PERLAKUAN_PMH_UTAMA',
+    block_name: 'Blok A',
+    area_ha: 2,
+    planting_year: 2015, // TM Prima -> S2 certified: Urea 675 kg, RP 405 kg, MOP 742.5 kg, Dolomit 405 kg, Borat 27 kg
+    total_palms: 270,
+    soil_type: 'pmk',
+    topography: 'flat',
+    seed_status: 'certified',
+    center_lat: null,
+    center_lng: null,
+    created_at: '2026-01-01',
+  };
+
+  const logs: FertilizationLog[] = [
+    {
+      id: 'f-u1',
+      block_id: 'b-prog',
+      date: '2026-02-15',
+      fertilizer_type: 'UREA',
+      total_kg: 337.5,
+      sacks_used: 7,
+      fertilizer_cost_idr: 2000000,
+      labor_cost_idr: 150000,
+      split_phase: 'Semester 1 (Jan–Jun)',
+      risk_override_confirmed: false,
+    },
+    {
+      id: 'f-npk1',
+      block_id: 'b-prog',
+      date: '2026-04-10',
+      fertilizer_type: 'NPK_13_6_27_4',
+      total_kg: 500, // adds N, P, K, Mg, B equivalents
+      sacks_used: 10,
+      fertilizer_cost_idr: 4200000,
+      labor_cost_idr: 200000,
+      split_phase: 'Semester 1 (Jan–Jun)',
+      risk_override_confirmed: false,
+    },
+    {
+      id: 'f-other',
+      block_id: 'b-prog',
+      date: '2026-05-01',
+      fertilizer_type: 'PUPUK_LAIN',
+      total_kg: 50,
+      sacks_used: 1,
+      fertilizer_cost_idr: 250000,
+      labor_cost_idr: 0,
+      split_phase: 'Semester 1 (Jan–Jun)',
+      risk_override_confirmed: false,
+    },
+  ];
+
+  const progress = calculateAnnualFertilizationProgress(block, logs, {
+    currentYear: 2026,
+    currentMonth: 4, // Semester 1 (toDateSharePct = 50)
+  });
+
+  assert.equal(progress.year, 2026);
+  assert.equal(progress.splitsPerYear, 2);
+  assert.equal(progress.toDateSharePct, 50);
+  assert.equal(progress.applicationsCountYear, 3);
+  assert.equal(progress.unmappedOtherKg, 50);
+  assert.equal(progress.items.length, 5);
+  assert.ok(progress.overallPct > 0 && progress.overallPct <= 100);
+
+  const ureaItem = progress.items.find((i) => i.type === 'UREA')!;
+  assert.equal(ureaItem.targetKgYear, 675);
+  assert.equal(ureaItem.targetKgToDate, 337.5);
+  assert.ok(ureaItem.realizedKg > 337.5);
+  assert.equal(ureaItem.remainingToDateKg, 0);
 });
 
 test('Kiosk fertilizer converter handles single substitution and limiting-nutrient NPK without overdose', () => {
@@ -442,10 +588,10 @@ test('v1.9 Hara screening enforces Simple/Expert thresholds, 2-level confirmatio
   assert.equal(HARA_DIAGNOSIS_DATA.S.simpleHidden, true);
 });
 
-test('v1.9 OPT screening covers all 13 OPTs and enforces requiredAny + threshold chemical gate', () => {
-  assert.equal(HAMA_VISUAL_DATA.length, 13);
+test('v1.9 OPT screening covers all 15 OPTs and enforces requiredAny + threshold chemical gate', () => {
+  assert.equal(HAMA_VISUAL_DATA.length, 15);
   const optIds = Object.keys(OPT_DIAGNOSIS_DATA) as OptConditionId[];
-  assert.equal(optIds.length, 13);
+  assert.equal(optIds.length, 15);
 
   // Ganoderma: minSimple = 7, requiredAny = [0, 1]
   // Only checking index 2 (w=2) -> score 2 < 5 -> Belum cukup bukti
@@ -466,7 +612,7 @@ test('v1.9 OPT screening covers all 13 OPTs and enforces requiredAny + threshold
   assert.equal(ganoHigh.status, 'Terbukti kuat');
   assert.equal(ganoHigh.chemicalUnlocked, true);
 
-  // Check all 13 OPTs with all checks selected reach 'high' and map 1-to-1 to their PHT card,
+  // Check all 15 OPTs with all checks selected reach 'high' and map 1-to-1 to their PHT card,
   // and each PHT card provides ordered Konservatif -> Moderat -> Tinggi brands & doses
   for (const id of optIds) {
     const allIdx = OPT_DIAGNOSIS_DATA[id].checks.map((_, i) => i);
@@ -713,5 +859,244 @@ test('farmMetrics safely ignores malformed dates and negative numeric inputs', (
   assert.equal(aggSortedCrit.rows[0].latestCriticalOpt, 'Oryctes Newest');
   assert.equal(aggSortedCrit.criticalOptReports[0].report.id, 'd-new');
 });
+
+test('escapeCsvCell and generateResearchCsv neutralize spreadsheet formula injection without corrupting numbers', () => {
+  assert.equal(
+    escapeCsvCell('=HYPERLINK("https://evil.example","Click")'),
+    `"'=HYPERLINK(""https://evil.example"",""Click"")"`
+  );
+  assert.equal(escapeCsvCell('+1+1'), "'+1+1");
+  assert.equal(escapeCsvCell('-2*3'), "'-2*3");
+  assert.equal(escapeCsvCell('@SUM(1,1)'), '"\'@SUM(1,1)"');
+  assert.equal(escapeCsvCell('  =CMD()'), "'  =CMD()");
+  assert.equal(escapeCsvCell('\t=1+1'), "'\t=1+1");
+  assert.equal(escapeCsvCell('\r+cmd'), '"\'\r+cmd"');
+  // Numbers (including negative numbers) stay numeric and clean strings with inner hyphens stay unprefixed
+  assert.equal(escapeCsvCell(-150000), '-150000');
+  assert.equal(escapeCsvCell('KT-MAKMUR-01'), 'KT-MAKMUR-01');
+
+  const maliciousBlock: BlockProfile = {
+    id: 'b-csv-sec',
+    farmer_name: '=HYPERLINK("https://evil.example","Petani")',
+    village_name: '+SUM(1,2)',
+    farmer_group_code: 'KT-SAFE-01',
+    treatment_cohort: 'PERLAKUAN_PMH_UTAMA',
+    block_name: '  @SUM(A1:A2)',
+    area_ha: 2,
+    planting_year: 2016,
+    total_palms: 270,
+    soil_type: 'pmk',
+    topography: 'flat',
+    seed_status: 'certified',
+    center_lat: null,
+    center_lng: null,
+    created_at: '2026-01-01',
+  };
+
+  const agg = aggregateResearchMetrics([maliciousBlock], [], [], [], [], {
+    village_name: 'ALL',
+    farmer_group_code: 'ALL',
+    treatment_cohort: 'ALL',
+  });
+  const csv = generateResearchCsv(agg.rows);
+  const dataLine = csv.split('\n')[1];
+  assert.ok(dataLine.includes(`"'=HYPERLINK(""https://evil.example"",""Petani"")"`));
+  assert.ok(dataLine.includes(`"'+SUM(1,2)"`));
+  assert.ok(dataLine.includes(",'  @SUM(A1:A2),"));
+});
+
+test('isOfflineOrNetworkFirestoreError distinguishes offline failures from permission denials', () => {
+  assert.equal(isOfflineOrNetworkFirestoreError({ code: 'unavailable' }), true);
+  assert.equal(
+    isOfflineOrNetworkFirestoreError(new Error('Failed to get document because the client is offline.')),
+    true
+  );
+  assert.equal(
+    isOfflineOrNetworkFirestoreError(
+      new Error(
+        JSON.stringify({
+          error: 'Failed to get document because the client is offline.',
+          operationType: 'list',
+          path: 'blocks',
+        })
+      )
+    ),
+    true
+  );
+  assert.equal(
+    isOfflineOrNetworkFirestoreError({ code: 'permission-denied', message: 'Missing or insufficient permissions.' }),
+    false
+  );
+  assert.equal(
+    isOfflineOrNetworkFirestoreError(
+      new Error(
+        JSON.stringify({
+          error: 'Missing or insufficient permissions.',
+          operationType: 'write',
+          path: 'blocks/b1',
+        })
+      )
+    ),
+    false
+  );
+  assert.equal(isOfflineOrNetworkFirestoreError(null), false);
+});
+
+test('PUPUK_LAIN with custom_nutrients counts toward annual fertilization progress while empty stays unmapped', () => {
+  const block = {
+    id: 'blk-custom-nut',
+    area_ha: 2,
+    planting_year: 2015,
+    total_palms: 272,
+    soil_type: 'pmk' as const,
+    topography: 'flat' as const,
+    seed_status: 'certified' as const,
+  };
+
+  const progress = calculateAnnualFertilizationProgress(
+    block,
+    [
+      {
+        id: 'f-mapped',
+        block_id: 'blk-custom-nut',
+        date: '2026-03-01',
+        fertilizer_type: 'PUPUK_LAIN',
+        total_kg: 100,
+        sacks_used: 2,
+        fertilizer_cost_idr: 500000,
+        labor_cost_idr: 50000,
+        split_phase: 'Semester 1',
+        risk_override_confirmed: false,
+        custom_nutrients: { n_pct: 12, p_pct: 12, k_pct: 17, mg_pct: 2 },
+        notes: 'NPK 12-12-17-2',
+      },
+      {
+        id: 'f-unmapped',
+        block_id: 'blk-custom-nut',
+        date: '2026-03-10',
+        fertilizer_type: 'PUPUK_LAIN',
+        total_kg: 50,
+        sacks_used: 1,
+        fertilizer_cost_idr: 150000,
+        labor_cost_idr: 0,
+        split_phase: 'Semester 1',
+        risk_override_confirmed: false,
+        notes: 'Pupuk Hayati Cair',
+      },
+    ],
+    { currentYear: 2026, currentMonth: 6 }
+  );
+
+  assert.equal(progress.mappedCustomOtherKg, 100);
+  assert.equal(progress.mappedCustomOtherSacks, 2);
+  assert.equal(progress.unmappedOtherKg, 50);
+  assert.equal(progress.unmappedOtherSacks, 1);
+
+  const ureaItem = progress.items.find((i) => i.type === 'UREA')!;
+  const mopItem = progress.items.find((i) => i.type === 'MOP')!;
+  assert.ok(ureaItem.realizedKg > 25, '100 kg of 12% N must convert to ~26.1 kg Urea equivalent');
+  assert.ok(mopItem.realizedKg > 27, '100 kg of 17% K2O must convert to ~28.3 kg MOP equivalent');
+});
+
+test('calculateSmartPmhPlan dynamically adjusts doses for surplus harvest nutrient removal with +25% cap', () => {
+  const block = {
+    id: 'blk-nr',
+    area_ha: 1,
+    planting_year: 2015,
+    total_palms: 136,
+    soil_type: 'pmk' as const,
+    topography: 'flat' as const,
+    seed_status: 'certified' as const,
+  };
+
+  const basePlan = calculateSmartPmhPlan(block, { currentYear: 2026 });
+  assert.equal(basePlan.nutrientRemoval, undefined);
+
+  // Single harvest -> provisional estimate only, base doses unchanged
+  const singleHarvestPlan = calculateSmartPmhPlan(block, {
+    currentYear: 2026,
+    harvests: [
+      {
+        id: 'h-1',
+        block_id: 'blk-nr',
+        date: '2026-01-15',
+        bunches_count: 100,
+        total_weight_kg: 2000,
+        price_per_kg_idr: 2500,
+        bjr: 20,
+        rotation_days: null,
+        gross_revenue_idr: 5000000,
+      },
+    ],
+  });
+  assert.equal(singleHarvestPlan.nutrientRemoval?.isProvisionalEstimate, true);
+  assert.equal(singleHarvestPlan.nutrientRemoval?.adjustmentApplied, false);
+  assert.equal(
+    singleHarvestPlan.doses.find((d) => d.type === 'MOP')?.kgPerPalmPerYear,
+    basePlan.doses.find((d) => d.type === 'MOP')?.kgPerPalmPerYear
+  );
+
+  // Multiple harvests spanning >= 28 days producing ~36 t/ha/yr (> 26 t/ha/yr target)
+  const highYieldPlan = calculateSmartPmhPlan(block, {
+    currentYear: 2026,
+    harvests: [
+      {
+        id: 'h-a',
+        block_id: 'blk-nr',
+        date: '2026-01-01',
+        bunches_count: 150,
+        total_weight_kg: 3000,
+        price_per_kg_idr: 2500,
+        bjr: 20,
+        rotation_days: null,
+        gross_revenue_idr: 7500000,
+      },
+      {
+        id: 'h-b',
+        block_id: 'blk-nr',
+        date: '2026-02-01',
+        bunches_count: 150,
+        total_weight_kg: 3000,
+        price_per_kg_idr: 2500,
+        bjr: 20,
+        rotation_days: 31,
+        gross_revenue_idr: 7500000,
+      },
+    ],
+  });
+  assert.equal(highYieldPlan.nutrientRemoval?.adjustmentApplied, true);
+  assert.ok(highYieldPlan.nutrientRemoval!.adjustmentFactorApplied <= 1.25);
+  assert.ok(
+    highYieldPlan.doses.find((d) => d.type === 'MOP')!.kgPerPalmPerYear >
+      basePlan.doses.find((d) => d.type === 'MOP')!.kgPerPalmPerYear,
+    'MOP dose should increase to replace surplus K2O exported by TBS'
+  );
+  assert.ok(
+    highYieldPlan.doses.find((d) => d.type === 'MOP')!.kgPerPalmPerYear <=
+      basePlan.doses.find((d) => d.type === 'MOP')!.kgPerPalmPerYear * 1.25 + 0.01,
+    'Adjustment must respect +25% cap'
+  );
+});
+
+test('checkFertilizerIncompatibility computes earliestSafeDate for 1-tap safe date shifting', () => {
+  const warn = checkFertilizerIncompatibility('UREA', '2026-03-10', [
+    {
+      id: 'f-dol',
+      block_id: 'blk-1',
+      date: '2026-03-01',
+      fertilizer_type: 'DOLOMIT',
+      total_kg: 100,
+      sacks_used: 2,
+      fertilizer_cost_idr: 180000,
+      labor_cost_idr: 0,
+      split_phase: 'S1',
+      risk_override_confirmed: false,
+    },
+  ]);
+  assert.equal(warn.hasConflict, true);
+  assert.equal(warn.riskLevel, 'HIGH_BLOCK');
+  assert.equal(warn.earliestSafeDate, '2026-03-22');
+});
+
 
 

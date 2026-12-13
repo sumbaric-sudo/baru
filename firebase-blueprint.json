@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Publicly scoped farmer or researcher profile metadata without PII.",
+      "description": "User profile metadata and admin approval status strictly isolated per userId or admin.",
       "type": "object",
       "properties": {
         "uid": {
@@ -16,9 +16,43 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Verified account email stored strictly under owner/admin-only /users/{userId} to eliminate N+1 reads on /private/info."
+        },
         "role": {
           "type": "string",
           "enum": ["farmer", "researcher"]
+        },
+        "approvalStatus": {
+          "type": "string",
+          "enum": ["pending", "approved", "suspended", "rejected"]
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "villageName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "farmerGroup": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "approvedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 240
         },
         "createdAt": {
           "type": "string",
@@ -53,6 +87,40 @@
         }
       },
       "required": ["uid", "email", "updatedAt"]
+    },
+    "UserKioskPrices": {
+      "title": "UserKioskPrices",
+      "description": "Cloud-synced custom kiosk fertilizer sack prices per user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "prices": {
+          "type": "object",
+          "description": "Map of fertilizer price key to sack price in IDR (100..10000000)."
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "uid", "prices", "updated_by", "updatedAt"]
     },
     "AdminRegistry": {
       "title": "AdminRegistry",
@@ -226,6 +294,14 @@
         "total_weight_kg": {
           "type": "number"
         },
+        "sorting_deduction_kg": {
+          "type": "number",
+          "description": "Potongan sortasi/refaksi pabrik dalam kg (opsional)."
+        },
+        "loose_fruit_kg": {
+          "type": "number",
+          "description": "Catatan brondolan dalam kg (opsional)."
+        },
         "price_per_kg_idr": {
           "type": "number"
         },
@@ -295,12 +371,20 @@
             "UREA",
             "ZA",
             "RP",
+            "RP_27",
+            "RP_26",
             "SP36",
             "MOP",
             "DOLOMIT",
+            "KIESERITE_25",
             "BORAT",
             "NPK_13_6_27_4",
-            "NPK_15_15_6_4"
+            "NPK_13_8_27_4_05B",
+            "NPK_15_10_12",
+            "NPK_12_12_17_TE",
+            "NPK_16_16_16",
+            "NPK_15_15_6_4",
+            "PUPUK_LAIN"
           ]
         },
         "total_kg": {
@@ -322,6 +406,20 @@
         },
         "risk_override_confirmed": {
           "type": "boolean"
+        },
+        "risk_override_reason": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "custom_nutrients": {
+          "type": "object",
+          "properties": {
+            "n_pct": { "type": "number" },
+            "p_pct": { "type": "number" },
+            "k_pct": { "type": "number" },
+            "mg_pct": { "type": "number" },
+            "b_pct": { "type": "number" }
+          }
         },
         "notes": {
           "type": "string",
@@ -388,6 +486,7 @@
             "fertilizer_labor",
             "pesticide",
             "harvest_labor",
+            "planting_labor",
             "maintenance",
             "transport"
           ]
@@ -482,6 +581,12 @@
           "type": "string",
           "maxLength": 64
         },
+        "photo_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID referensi foto lokal terkompres pada IndexedDB (bukan binary/base64)."
+        },
         "has_fertilizer_history_12m": {
           "type": "boolean"
         },
@@ -525,6 +630,46 @@
           "type": "string",
           "enum": ["critical", "moderate"]
         },
+        "applied_chemical_brand": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "applied_moa_code": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "applied_tank_summary": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "follow_up_days": {
+          "type": "number"
+        },
+        "follow_up_status": {
+          "type": "string",
+          "enum": ["pending", "completed"]
+        },
+        "hotspot_row": {
+          "type": "number",
+          "description": "Nomor baris pokok terserang (offline grid)."
+        },
+        "hotspot_palm": {
+          "type": "number",
+          "description": "Nomor urut pokok pada baris terserang (offline grid)."
+        },
+        "hotspot_lat": {
+          "type": "number",
+          "description": "Latitude satelit GPS titik pokok terserang."
+        },
+        "hotspot_lng": {
+          "type": "number",
+          "description": "Longitude satelit GPS titik pokok terserang."
+        },
+        "hotspot_status": {
+          "type": "string",
+          "enum": ["active", "treated", "controlled"],
+          "description": "Status pengendalian titik hotspot OPT kronis."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -546,6 +691,385 @@
         "recheck_date",
         "createdAt"
       ]
+    },
+    "CoopDuesRecord": {
+      "title": "CoopDuesRecord",
+      "description": "Monthly cooperative/farmer group cash dues status per member and month.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "year": {
+          "type": "number"
+        },
+        "month": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid", "unpaid"]
+        },
+        "amount_idr": {
+          "type": "number"
+        },
+        "paid_date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "recorded_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "year",
+        "month",
+        "status",
+        "amount_idr",
+        "recorded_by",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoopSettings": {
+      "title": "CoopSettings",
+      "description": "Cooperative/farmer group monthly dues default configuration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "default_monthly_amount_idr": {
+          "type": "number"
+        },
+        "due_day_of_month": {
+          "type": "number"
+        },
+        "coop_name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "default_monthly_amount_idr",
+        "due_day_of_month",
+        "updated_by",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoopAnnouncement": {
+      "title": "CoopAnnouncement",
+      "description": "Cooperative and farmer group schedule and announcement notice visible on Beranda.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": ["pupuk_subsidi", "penyuluhan", "iuran_kas", "umum"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["normal", "penting"]
+        },
+        "event_date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "target_group": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "author_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "category",
+        "priority",
+        "body",
+        "is_active",
+        "author_uid",
+        "author_name",
+        "created_at",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FieldPhoto": {
+      "title": "FieldPhoto",
+      "description": "Compressed field symptom photo synced under a plantation block (separate from DiagnosticReport metadata).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "data_url": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 260000,
+          "pattern": "^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$"
+        },
+        "mime_type": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/jpg", "image/png", "image/webp"]
+        },
+        "size_bytes": {
+          "type": "number"
+        },
+        "original_name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "block_id",
+        "ownerUid",
+        "data_url",
+        "mime_type",
+        "size_bytes",
+        "original_name",
+        "created_at",
+        "createdAt"
+      ]
+    },
+    "ResearcherAuthConfig": {
+      "title": "ResearcherAuthConfig",
+      "description": "Persisted salted scrypt password hash for Researcher/Owner mode (strictly Admin-only).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "password_salt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[0-9a-fA-F]+$"
+        },
+        "password_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 256,
+          "pattern": "^[0-9a-fA-F]+$"
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "password_salt",
+        "password_hash",
+        "updated_by",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ResearcherAuthSession": {
+      "title": "ResearcherAuthSession",
+      "description": "Persisted active researcher session verifier hash (strictly Admin-only, never stores raw token).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[0-9a-fA-F]+$"
+        },
+        "token_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-fA-F]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "expires_at_ms": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "token_hash", "uid", "expires_at_ms", "createdAt"]
+    },
+    "ResearcherAuthLimit": {
+      "title": "ResearcherAuthLimit",
+      "description": "Persisted brute-force rate-limit tracker keyed by hashed IP (strictly Admin-only).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[0-9a-fA-F]+$"
+        },
+        "failures": {
+          "type": "number"
+        },
+        "blocked_until_ms": {
+          "type": "number"
+        },
+        "last_attempt_ms": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "failures",
+        "blocked_until_ms",
+        "last_attempt_ms",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -556,6 +1080,10 @@
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/UserPrivateInfo" },
       "description": "Isolated PII (email) document owned by userId."
+    },
+    "/users/{userId}/preferences/{docId}": {
+      "schema": { "$ref": "#/entities/UserKioskPrices" },
+      "description": "User preferences including cloud-synced custom kiosk fertilizer prices (docId == 'kiosk_prices')."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminRegistry" },
@@ -580,6 +1108,34 @@
     "/blocks/{blockId}/diagnostics/{diagId}": {
       "schema": { "$ref": "#/entities/DiagnosticReport" },
       "description": "Dokter Sawit field screening reports belonging to a block."
+    },
+    "/blocks/{blockId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/FieldPhoto" },
+      "description": "Compressed field symptom photos linked from diagnostic reports."
+    },
+    "/coop_dues/{duesId}": {
+      "schema": { "$ref": "#/entities/CoopDuesRecord" },
+      "description": "Monthly cooperative dues payment status records managed by Admin/Owner."
+    },
+    "/coop_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CoopSettings" },
+      "description": "Cooperative monthly dues defaults and configuration."
+    },
+    "/coop_announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/CoopAnnouncement" },
+      "description": "Group announcements and schedules published by Admin/Owner."
+    },
+    "/system_auth/{configId}": {
+      "schema": { "$ref": "#/entities/ResearcherAuthConfig" },
+      "description": "Admin-only persisted salted scrypt hash for Researcher/Owner mode password."
+    },
+    "/system_auth_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ResearcherAuthSession" },
+      "description": "Admin-only persisted researcher session verifier hashes."
+    },
+    "/system_auth_limits/{limitKey}": {
+      "schema": { "$ref": "#/entities/ResearcherAuthLimit" },
+      "description": "Admin-only persisted login rate-limit counters keyed by hashed IP."
     }
   }
 }

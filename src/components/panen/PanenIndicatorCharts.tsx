@@ -538,7 +538,7 @@ const DivergingProfitChartCard: React.FC<DivergingProfitChartCardProps> = ({
             const barY = isPositive ? zeroY - barH : zeroY;
             const labelY = isPositive
               ? Math.max(13, zeroY - barH - 5)
-              : Math.min(plotBottom + 11, zeroY + barH + 11);
+              : Math.min(plotBottom + 8, zeroY + barH + 11);
 
             return (
               <g

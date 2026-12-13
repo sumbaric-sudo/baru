@@ -1,8 +1,25 @@
 import React, { useMemo, useState } from 'react';
-import { Download, AlertOctagon, RotateCcw, Lock, RefreshCw } from 'lucide-react';
+import {
+  Download,
+  AlertOctagon,
+  RotateCcw,
+  ArrowLeft,
+  RefreshCw,
+  Users,
+  BarChart3,
+  FileSpreadsheet,
+  HardDriveDownload,
+  Loader2,
+  MapPin,
+  Wallet,
+  Megaphone,
+} from 'lucide-react';
 import type {
   BlockProfile,
   CashbookEntry,
+  CoopAnnouncement,
+  CoopDuesRecord,
+  CoopSettings,
   DiagnosticReport,
   FertilizationLog,
   HarvestLog,
@@ -11,10 +28,29 @@ import type {
 import {
   aggregateResearchMetrics,
   COHORT_LABELS,
-  generateResearchCsv,
   type ResearchFilter,
 } from '../utils/farmMetrics';
+import { aggregateCrossBlockHotspots } from '../utils/hotspotMapEngine';
 import { getLocalIsoDate } from '../utils/formHelpers';
+import {
+  mergeUsersWithBlockIdentities,
+  type BlockIdentityFallback,
+  type ManagedUserRecord,
+} from '../utils/approvalUtils';
+import {
+  buildAnnualDuesMatrix,
+  DEFAULT_COOP_MONTHLY_AMOUNT_IDR,
+} from '../utils/coopDuesUtils';
+import { fetchAllUsersForAdmin } from '../firebase/adminUsersSync';
+import { fetchCompleteCloudFarmData } from '../firebase/firestoreSync';
+import {
+  generateComprehensiveResearchCsv,
+  generateResearchExcelWorkbookBuffer,
+  type ResearchExportInput,
+} from '../utils/researchExport';
+import { UserApprovalQueueSection } from './UserApprovalQueueSection';
+import { CoopDuesLedgerSection } from './CoopDuesLedgerSection';
+import { CoopAnnouncementsAdminSection } from './CoopAnnouncementsAdminSection';
 
 interface ResearcherDashboardViewProps {
   blocks: BlockProfile[];
@@ -26,7 +62,42 @@ interface ResearcherDashboardViewProps {
   onRefreshData?: () => void;
   onInspectBlock: (blockId: string) => void;
   onLockResearcher?: () => void;
+  isFirebaseAdmin: boolean;
+  currentAdminUid: string | null;
+  currentAdminName?: string;
+  users: ManagedUserRecord[];
+  usersLoading: boolean;
+  usersError: string;
+  mutatingUserUid: string | null;
+  pendingUsersCount: number;
+  onRefreshUsers: () => void;
+  onApproveUser: (uid: string) => Promise<boolean | void>;
+  onSuspendUser: (uid: string, reason: string) => Promise<boolean | void>;
+  onRejectUser: (uid: string, reason: string) => Promise<void>;
+  onRevokeUser: (uid: string) => Promise<void>;
+  onGrantAdmin?: (uid: string, email: string) => Promise<boolean | void>;
+  onRevokeAdmin?: (uid: string) => Promise<boolean | void>;
+  onDeleteUser?: (uid: string) => Promise<boolean | void>;
+  onDownloadLocalBackup?: () => void;
+  duesRecords?: CoopDuesRecord[];
+  duesYear?: number;
+  coopSettings?: CoopSettings | null;
+  duesLoading?: boolean;
+  duesError?: string;
+  onChangeDuesYear?: (year: number) => void;
+  onRefreshDues?: () => void;
+  onSaveDuesRecord?: (record: CoopDuesRecord) => Promise<void>;
+  onSaveCoopSettings?: (settings: CoopSettings) => Promise<void>;
+  announcements?: CoopAnnouncement[];
+  announcementsLoading?: boolean;
+  announcementsError?: string;
+  onRefreshAnnouncements?: () => void;
+  onSaveAnnouncement?: (item: CoopAnnouncement) => Promise<void>;
+  onDeleteAnnouncement?: (id: string) => Promise<void>;
 }
+
+const noopAsync = async () => {};
+const noopSync = () => {};
 
 export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = ({
   blocks,
@@ -38,19 +109,78 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
   onRefreshData,
   onInspectBlock,
   onLockResearcher,
+  isFirebaseAdmin,
+  currentAdminUid,
+  currentAdminName = 'Owner / Ketua Kelompok',
+  users,
+  usersLoading,
+  usersError,
+  mutatingUserUid,
+  pendingUsersCount,
+  onRefreshUsers,
+  onApproveUser,
+  onSuspendUser,
+  onRejectUser,
+  onRevokeUser,
+  onGrantAdmin,
+  onRevokeAdmin,
+  onDeleteUser,
+  onDownloadLocalBackup,
+  duesRecords = [],
+  duesYear = new Date().getFullYear(),
+  coopSettings = null,
+  duesLoading = false,
+  duesError = '',
+  onChangeDuesYear = noopSync,
+  onRefreshDues = noopSync,
+  onSaveDuesRecord = noopAsync,
+  onSaveCoopSettings = noopAsync,
+  announcements = [],
+  announcementsLoading = false,
+  announcementsError = '',
+  onRefreshAnnouncements = noopSync,
+  onSaveAnnouncement = noopAsync,
+  onDeleteAnnouncement = noopAsync,
 }) => {
+  const [subView, setSubView] = useState<'monitoring' | 'approvals' | 'dues' | 'announcements'>(
+    'monitoring'
+  );
   const [villageFilter, setVillageFilter] = useState<string>('ALL');
   const [groupCodeFilter, setGroupCodeFilter] = useState<string>('ALL');
   const [cohortFilter, setCohortFilter] = useState<'ALL' | TreatmentCohort>('ALL');
+  const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | null>(null);
+  const [exportError, setExportError] = useState('');
 
   const villageOptions = useMemo(
     () => Array.from(new Set(blocks.map((b) => b.village_name))).sort(),
     [blocks]
   );
 
-  const groupCodeOptions = useMemo(
-    () => Array.from(new Set(blocks.map((b) => b.farmer_group_code))).sort(),
-    [blocks]
+  const groupCodeOptions = useMemo(() => {
+    const merged = new Set<string>();
+    for (const b of blocks) {
+      if (b.farmer_group_code && b.farmer_group_code !== '-') merged.add(b.farmer_group_code);
+    }
+    for (const u of users) {
+      if (u.farmerGroup && u.farmerGroup !== '-') merged.add(u.farmerGroup);
+    }
+    return Array.from(merged).sort((a, b) => a.localeCompare(b, 'id-ID'));
+  }, [blocks, users]);
+
+  const duesArrearsCount = useMemo(() => {
+    const { summary } = buildAnnualDuesMatrix({
+      users,
+      records: duesRecords,
+      year: duesYear,
+      activeMonth: new Date().getMonth() + 1,
+      defaultAmountIdr: coopSettings?.default_monthly_amount_idr ?? DEFAULT_COOP_MONTHLY_AMOUNT_IDR,
+    });
+    return summary.arrearsMembersCount;
+  }, [users, duesRecords, duesYear, coopSettings?.default_monthly_amount_idr]);
+
+  const activeAnnouncementsCount = useMemo(
+    () => announcements.filter((a) => a.is_active).length,
+    [announcements]
   );
 
   const filter: ResearchFilter = {
@@ -72,17 +202,143 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
     [blocks, harvests, fertilizations, cashbook, diagnostics, villageFilter, groupCodeFilter, cohortFilter]
   );
 
-  const handleDownloadCsv = () => {
-    const csvContent = generateResearchCsv(agg.rows);
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const crossBlockHotspots = useMemo(
+    () =>
+      aggregateCrossBlockHotspots(
+        agg.rows.map((r) => r.block),
+        diagnostics
+      ),
+    [agg.rows, diagnostics]
+  );
+
+  const mergeByKey = <T,>(
+    preferred: T[],
+    fallback: T[],
+    getKey: (item: T) => string
+  ): T[] => {
+    const seen = new Set<string>();
+    const out: T[] = [];
+    for (const item of preferred) {
+      const k = getKey(item);
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(item);
+      }
+    }
+    for (const item of fallback) {
+      const k = getKey(item);
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(item);
+      }
+    }
+    return out;
+  };
+
+  const resolveCompleteExportInput = async (): Promise<ResearchExportInput> => {
+    if (isFirebaseAdmin && currentAdminUid) {
+      try {
+        const [cloudUsers, cloudFarm] = await Promise.all([
+          fetchAllUsersForAdmin({ fetchAll: true, includeBlockIdentities: false }),
+          fetchCompleteCloudFarmData(currentAdminUid, true),
+        ]);
+        const blockIdentities: BlockIdentityFallback[] = cloudFarm.blocks
+          .filter((b) => typeof b.ownerUid === 'string' && b.ownerUid.length > 0)
+          .map((b) => ({
+            ownerUid: b.ownerUid as string,
+            farmerName: b.farmer_name,
+            villageName: b.village_name,
+            farmerGroup: b.farmer_group_code,
+            blockName: b.block_name,
+            updatedAtIso: b.created_at,
+          }));
+        const enrichedCloudUsers =
+          blockIdentities.length > 0
+            ? mergeUsersWithBlockIdentities(cloudUsers, blockIdentities)
+            : cloudUsers;
+        return {
+          users: mergeByKey(enrichedCloudUsers, users, (u) => u.uid),
+          blocks: mergeByKey(cloudFarm.blocks, blocks, (b) => b.id),
+          harvests: mergeByKey(cloudFarm.harvests, harvests, (h) => h.id),
+          fertilizations: mergeByKey(cloudFarm.fertilizations, fertilizations, (f) => f.id),
+          cashbook: mergeByKey(cloudFarm.cashbook, cashbook, (c) => c.id),
+          diagnostics: mergeByKey(cloudFarm.diagnostics, diagnostics, (d) => d.id),
+        };
+      } catch {
+        // Fallback smoothly to in-memory records when offline or network restricted
+      }
+    }
+    return {
+      users,
+      blocks,
+      harvests,
+      fertilizations,
+      cashbook,
+      diagnostics,
+    };
+  };
+
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `dataset_penelitian_sawit_${getLocalIsoDate()}.csv`);
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  };
+
+  const handleDownloadExcel = async () => {
+    setExportError('');
+    setExportingKind('xlsx');
+    try {
+      const exportInput = await resolveCompleteExportInput();
+      const bytes = await generateResearchExcelWorkbookBuffer(exportInput);
+      const blob = new Blob([bytes.buffer as ArrayBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      triggerBlobDownload(blob, `dataset_penelitian_sawit_per_petani_${getLocalIsoDate()}.xlsx`);
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      const lower = raw.toLowerCase();
+      const isOfflineChunkFailure =
+        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        lower.includes('failed to fetch dynamically imported module') ||
+        lower.includes('error loading dynamically imported module') ||
+        lower.includes('importing a module script failed') ||
+        lower.includes('loading chunk');
+      setExportError(
+        isOfflineChunkFailure
+          ? 'Unduhan Excel memerlukan koneksi internet untuk memuat modul Excel. Sambungkan internet sebentar atau gunakan tombol ekspor CSV yang tetap berjalan offline.'
+          : raw
+          ? `Gagal membuat file Excel dataset penelitian: ${raw}`
+          : 'Gagal membuat file Excel dataset penelitian.'
+      );
+    } finally {
+      setExportingKind(null);
+    }
+  };
+
+  const handleDownloadCsv = async () => {
+    setExportError('');
+    setExportingKind('csv');
+    try {
+      const exportInput = await resolveCompleteExportInput();
+      const csvContent = generateComprehensiveResearchCsv(exportInput);
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      triggerBlobDownload(blob, `dataset_penelitian_sawit_lengkap_${getLocalIsoDate()}.csv`);
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? `Gagal membuat file CSV dataset penelitian: ${err.message}`
+          : 'Gagal membuat file CSV dataset penelitian.'
+      );
+    } finally {
+      setExportingKind(null);
+    }
   };
 
   const handleResetFilters = () => {
@@ -91,25 +347,30 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
     setCohortFilter('ALL');
   };
 
+  const hasExportableData = users.length > 0 || blocks.length > 0;
+
   return (
     <div className="space-y-6">
-      {/* Header & CSV Download CTA */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      {/* Header & Multi-Sheet Export CTAs */}
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+        <div className="space-y-1">
           <h1 className="text-2xl md:text-3xl font-extrabold text-[#0F172A] tracking-tight">
             Dasbor Monitoring Penelitian &amp; Pengabdian
           </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <p className="text-sm text-slate-600">
             Evaluasi kepatuhan pemupukan Smart PMH, produktivitas TBS, BJR, dan peringatan dini OPT lintas kelompok binaan
+          </p>
+          <p className="text-xs text-slate-500">
+            Ekspor <strong>.XLSX Per Petani</strong> memuat 1 sheet <em>Rekap Semua Petani</em> + 1 sheet khusus per petani berisi 7 tabel kategori (Identitas, Blok &amp; Kinerja, Dosis Smart PMH, Panen TBS, Pemupukan, Buku Kas, dan Dokter Sawit).
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
           {onRefreshData && (
             <button
               type="button"
               onClick={onRefreshData}
-              disabled={refreshing}
+              disabled={refreshing || exportingKind !== null}
               className="flex-1 sm:flex-none min-h-[48px] px-4 py-2.5 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#0F172A] text-sm font-bold flex items-center justify-center gap-2 whitespace-normal sm:whitespace-nowrap text-center disabled:opacity-60"
             >
               <RefreshCw
@@ -123,23 +384,249 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             <button
               type="button"
               onClick={onLockResearcher}
-              className="flex-1 sm:flex-none min-h-[48px] px-4 py-2.5 rounded-xl border-[1.5px] border-[#9B2226]/40 bg-[#FDECEC] hover:bg-red-100 text-[#9B2226] text-sm font-bold flex items-center justify-center gap-2 whitespace-normal sm:whitespace-nowrap text-center"
+              className="flex-1 sm:flex-none min-h-[48px] px-4 py-2.5 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white hover:bg-slate-50 text-[#1B4332] text-sm font-bold flex items-center justify-center gap-2 whitespace-normal sm:whitespace-nowrap text-center"
             >
-              <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Kunci Mode Peneliti</span>
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Tampilan Petani</span>
             </button>
           )}
           <button
             type="button"
-            onClick={handleDownloadCsv}
-            disabled={agg.rows.length === 0}
+            onClick={() => {
+              void handleDownloadCsv();
+            }}
+            disabled={!hasExportableData || exportingKind !== null}
+            className="flex-1 sm:flex-none min-h-[48px] px-4 py-2.5 rounded-xl border-[1.5px] border-[#1B4332]/40 bg-emerald-50/70 hover:bg-emerald-100/80 disabled:opacity-50 text-[#1B4332] text-sm font-bold flex items-center justify-center gap-2 whitespace-normal sm:whitespace-nowrap text-center"
+          >
+            {exportingKind === 'csv' ? (
+              <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+            ) : (
+              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{exportingKind === 'csv' ? 'Menyiapkan CSV...' : 'Unduh Rekap (.CSV)'}</span>
+          </button>
+          {onDownloadLocalBackup && (
+            <button
+              type="button"
+              onClick={onDownloadLocalBackup}
+              disabled={!hasExportableData || exportingKind !== null}
+              className="flex-1 sm:flex-none min-h-[48px] px-4 py-2.5 rounded-xl border-[1.5px] border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-[#0F172A] text-sm font-bold flex items-center justify-center gap-2 whitespace-normal sm:whitespace-nowrap text-center"
+            >
+              <HardDriveDownload className="w-4 h-4 shrink-0 text-[#1B4332]" aria-hidden="true" />
+              <span>Cadangan (.JSON)</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              void handleDownloadExcel();
+            }}
+            disabled={!hasExportableData || exportingKind !== null}
             className="w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-2 whitespace-normal sm:whitespace-nowrap text-center"
           >
-            <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Unduh Dataset Penelitian (.CSV)</span>
+            {exportingKind === 'xlsx' ? (
+              <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+            ) : (
+              <FileSpreadsheet className="w-4 h-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {exportingKind === 'xlsx'
+                ? 'Menyusun Sheet Petani...'
+                : 'Unduh Dataset Lengkap (.XLSX Per Petani)'}
+            </span>
           </button>
         </div>
       </div>
+
+      {exportError && (
+        <div
+          role="alert"
+          className="rounded-xl bg-[#FDECEC] border border-[#9B2226] px-4 py-3 text-xs sm:text-sm font-semibold text-[#9B2226]"
+        >
+          {exportError}
+        </div>
+      )}
+
+      {/* Sub-view Switcher */}
+      <div
+        role="tablist"
+        aria-label="Bagian Dasbor Peneliti dan Owner"
+        className="inline-flex flex-wrap gap-1.5 bg-slate-100/90 border border-slate-200/90 rounded-2xl p-1.5"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subView === 'monitoring'}
+          onClick={() => setSubView('monitoring')}
+          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors ${
+            subView === 'monitoring'
+              ? 'bg-[#1B4332] text-white shadow-xs'
+              : 'text-slate-700 hover:bg-white/80'
+          }`}
+        >
+          <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Monitoring Kebun Binaan</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subView === 'approvals'}
+          onClick={() => {
+            setSubView('approvals');
+            onRefreshUsers();
+          }}
+          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors ${
+            subView === 'approvals'
+              ? 'bg-[#1B4332] text-white shadow-xs'
+              : 'text-slate-700 hover:bg-white/80'
+          }`}
+        >
+          <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Persetujuan Pengguna</span>
+          {pendingUsersCount > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] font-extrabold leading-none tabular-nums ${
+                subView === 'approvals'
+                  ? 'bg-white text-[#1B4332]'
+                  : 'bg-[#B58328] text-white'
+              }`}
+            >
+              {pendingUsersCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subView === 'dues'}
+          onClick={() => {
+            setSubView('dues');
+            onRefreshUsers();
+            onRefreshDues();
+          }}
+          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors ${
+            subView === 'dues'
+              ? 'bg-[#1B4332] text-white shadow-xs'
+              : 'text-slate-700 hover:bg-white/80'
+          }`}
+        >
+          <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Buku Iuran Kas</span>
+          {duesArrearsCount > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] font-extrabold leading-none tabular-nums ${
+                subView === 'dues'
+                  ? 'bg-white text-[#1B4332]'
+                  : 'bg-[#C2410C] text-white'
+              }`}
+            >
+              {duesArrearsCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subView === 'announcements'}
+          onClick={() => {
+            setSubView('announcements');
+            onRefreshAnnouncements();
+          }}
+          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors ${
+            subView === 'announcements'
+              ? 'bg-[#1B4332] text-white shadow-xs'
+              : 'text-slate-700 hover:bg-white/80'
+          }`}
+        >
+          <Megaphone className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Papan Pengumuman</span>
+          {activeAnnouncementsCount > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] font-extrabold leading-none tabular-nums ${
+                subView === 'announcements'
+                  ? 'bg-white text-[#1B4332]'
+                  : 'bg-[#1B4332] text-white'
+              }`}
+            >
+              {activeAnnouncementsCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {subView === 'approvals' ? (
+        <UserApprovalQueueSection
+          isFirebaseAdmin={isFirebaseAdmin}
+          currentAdminUid={currentAdminUid}
+          users={users}
+          loading={usersLoading}
+          errorMessage={usersError}
+          mutatingUid={mutatingUserUid}
+          onRefreshUsers={onRefreshUsers}
+          onApproveUser={onApproveUser}
+          onSuspendUser={onSuspendUser}
+          onRejectUser={onRejectUser}
+          onRevokeUser={onRevokeUser}
+          onGrantAdmin={onGrantAdmin}
+          onRevokeAdmin={onRevokeAdmin}
+          onDeleteUser={onDeleteUser}
+        />
+      ) : subView === 'dues' ? (
+        <CoopDuesLedgerSection
+          isFirebaseAdmin={isFirebaseAdmin}
+          currentAdminUid={currentAdminUid}
+          users={users}
+          duesRecords={duesRecords}
+          coopSettings={coopSettings}
+          selectedYear={duesYear}
+          loading={duesLoading || usersLoading}
+          errorMessage={duesError || usersError}
+          mutatingUserUid={mutatingUserUid}
+          onChangeYear={onChangeDuesYear}
+          onRefreshLedger={() => {
+            onRefreshUsers();
+            onRefreshDues();
+          }}
+          onSaveDuesRecord={onSaveDuesRecord}
+          onSaveCoopSettings={onSaveCoopSettings}
+          onSuspendUser={onSuspendUser}
+          onApproveUser={onApproveUser}
+        />
+      ) : subView === 'announcements' ? (
+        <CoopAnnouncementsAdminSection
+          isFirebaseAdmin={isFirebaseAdmin}
+          currentAdminUid={currentAdminUid}
+          currentAdminName={currentAdminName}
+          announcements={announcements}
+          groupOptions={groupCodeOptions}
+          loading={announcementsLoading}
+          errorMessage={announcementsError}
+          onRefresh={onRefreshAnnouncements}
+          onSaveAnnouncement={onSaveAnnouncement}
+          onDeleteAnnouncement={onDeleteAnnouncement}
+        />
+      ) : (
+        <>
+          {pendingUsersCount > 0 && (
+            <div className="rounded-2xl border border-[#B58328]/60 bg-[#FDF6E7] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs sm:text-sm font-semibold text-[#7A5512]">
+                Ada <strong>{pendingUsersCount} akun pengguna</strong> menunggu persetujuan Anda untuk menggunakan aplikasi.
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubView('approvals');
+                  onRefreshUsers();
+                }}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-xs font-bold whitespace-nowrap shrink-0 self-start sm:self-auto"
+              >
+                Tinjau &amp; Setujui &rarr;
+              </button>
+            </div>
+          )}
 
       {/* Filter Bar */}
       <section
@@ -359,11 +846,64 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
         </section>
       )}
 
+      {/* Cross-Block Chronic OPT Hotspot Summary */}
+      {crossBlockHotspots.totalMappedPalms > 0 && (
+        <section
+          data-testid="researcher-hotspot-summary"
+          className="rounded-2xl border border-slate-200/90 bg-white shadow-xs p-5 space-y-3"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[#0F172A]">
+              <MapPin className="w-5 h-5 text-[#1B4332] shrink-0" aria-hidden="true" />
+              <h2 className="text-base font-extrabold">
+                Pemantauan Hotspot OPT Kronis Lintas Blok (Baris × Pokok &amp; GPS)
+              </h2>
+            </div>
+            <div className="text-xs font-bold text-slate-700 tabular-nums">
+              {crossBlockHotspots.totalMappedPalms} titik ·{' '}
+              <span className="text-[#9B2226]">{crossBlockHotspots.activeCount} aktif</span> ·{' '}
+              <span className="text-[#B58328]">{crossBlockHotspots.treatedCount} dirawat</span> ·{' '}
+              <span className="text-[#1B4332]">{crossBlockHotspots.controlledCount} terkendali</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {crossBlockHotspots.blocksWithActiveSpread.map((entry) => (
+              <div
+                key={entry.block.id}
+                className="p-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-[#0F172A] truncate">
+                    {entry.block.block_name}
+                  </div>
+                  <div className="text-xs text-slate-600 truncate">
+                    {entry.block.farmer_name} · {entry.primaryOptTitle}
+                  </div>
+                  <div className="text-xs font-bold mt-1 tabular-nums">
+                    <span className="text-[#9B2226]">{entry.activeCount} aktif</span> ·{' '}
+                    <span className="text-[#B58328]">{entry.treatedCount} dirawat</span> ·{' '}
+                    <span className="text-[#1B4332]">{entry.controlledCount} aman</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onInspectBlock(entry.block.id)}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#0F172A] shrink-0"
+                >
+                  Tinjau
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Farmer Comparison Table */}
       <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[#0F172A]">
-            Tabel Evaluasi &amp; Perbandingan Antar-Petani Binaan
+            Tabel Evaluasi &amp; Perbandingan Antarpetani Binaan
           </h2>
           <span className="text-xs font-semibold text-slate-600 tabular-nums">
             Menampilkan {agg.rows.length} dari {blocks.length} blok
@@ -470,6 +1010,8 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
           </>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 };

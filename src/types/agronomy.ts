@@ -24,14 +24,34 @@ export type FertilizerType =
   | 'UREA'
   | 'ZA'
   | 'RP'
+  | 'RP_27'
+  | 'RP_26'
   | 'SP36'
   | 'MOP'
   | 'DOLOMIT'
+  | 'KIESERITE_25'
   | 'BORAT'
   | 'NPK_13_6_27_4'
-  | 'NPK_15_15_6_4';
+  | 'NPK_13_8_27_4_05B'
+  | 'NPK_15_10_12'
+  | 'NPK_12_12_17_TE'
+  | 'NPK_16_16_16'
+  | 'NPK_15_15_6_4'
+  | 'PUPUK_LAIN';
 
-export type WeatherWindowStatus = 'OPTIMAL' | 'DELAY_HEAVY_RAIN' | 'DELAY_DROUGHT';
+export type WeatherWindowStatus = 'OPTIMAL' | 'DELAY_HEAVY_RAIN' | 'DELAY_DROUGHT' | 'UNKNOWN';
+export type WeatherDataSource = 'auto_gps' | 'cached_offline' | 'manual' | 'unavailable';
+export type SprayWindowStatus =
+  | 'AMAN_SEMPROT'
+  | 'WASPADA_HUJAN'
+  | 'TUNDA_SEMPROT'
+  | 'BELUM_TERVERIFIKASI';
+
+export interface DailyWeatherForecastPoint {
+  date: string; // YYYY-MM-DD
+  rain_mm: number;
+  rain_prob_pct: number | null;
+}
 
 export interface LabCorrection {
   lsuNPercent?: number; // Optimal leaf #17 ~ 2.5-2.8%
@@ -73,6 +93,32 @@ export interface FertilizerDoseItem {
   estimatedUnitCostIdr: number;
 }
 
+export interface NutrientRemovalSummary {
+  actualYieldTonHaYr: number;
+  targetYieldTonHaYr: number;
+  surplusYieldTonHaYr: number;
+  adjustmentFactorApplied: number; // e.g. 1.0..1.25
+  adjustmentApplied: boolean;
+  isProvisionalEstimate: boolean;
+  harvestSamplesCount: number;
+  observationSpanDays: number;
+  exportedKgHaYr: {
+    N: number;
+    P2O5: number;
+    K2O: number;
+    MgO: number;
+    B2O3: number;
+  };
+  surplusKgPalmYr: {
+    UREA: number;
+    RP: number;
+    MOP: number;
+    DOLOMIT: number;
+    BORAT: number;
+  };
+  explanation: string;
+}
+
 export interface SmartPmhPlan {
   landClass: LandClass;
   sph: number;
@@ -88,6 +134,15 @@ export interface SmartPmhPlan {
   doses: FertilizerDoseItem[];
   antagonismAlerts: string[];
   labAdjustmentNotes: string[];
+  nutrientRemoval?: NutrientRemovalSummary;
+}
+
+export interface CustomNutrientProfile {
+  n_pct?: number;  // % N (0..100)
+  p_pct?: number;  // % P2O5 (0..100)
+  k_pct?: number;  // % K2O (0..100)
+  mg_pct?: number; // % MgO (0..100)
+  b_pct?: number;  // % B elemental (0..50)
 }
 
 export interface FertilizationLog {
@@ -101,6 +156,8 @@ export interface FertilizationLog {
   labor_cost_idr: number;
   split_phase: string;
   risk_override_confirmed: boolean;
+  risk_override_reason?: string;
+  custom_nutrients?: CustomNutrientProfile;
   notes?: string;
 }
 
@@ -108,15 +165,17 @@ export interface IncompatibilityWarning {
   hasConflict: boolean;
   severity: 'danger' | 'none';
   riskLevel?: 'HIGH_BLOCK' | 'MEDIUM_WARN' | 'NO_PHYSICAL_MIX' | 'NONE';
-  requiredMinGapDays?: 14 | 21;
+  requiredMinGapDays?: 7 | 14 | 21;
+  earliestSafeDate?: string;
   conflictingLogs: Array<{
     logId: string;
     date: string;
     fertilizerType: FertilizerType;
     daysApart: number;
     riskLevel?: 'HIGH_BLOCK' | 'MEDIUM_WARN';
-    minGapDays?: 14 | 21;
+    minGapDays?: 7 | 14 | 21;
     reason: string;
+    scientificBasis?: string;
   }>;
   summary: string;
   noPhysicalMixNotices?: string[];
@@ -128,6 +187,8 @@ export interface HarvestLog {
   date: string; // YYYY-MM-DD
   bunches_count: number;
   total_weight_kg: number;
+  sorting_deduction_kg?: number;
+  loose_fruit_kg?: number;
   price_per_kg_idr: number;
   bjr: number;
   rotation_days: number | null;
@@ -141,6 +202,7 @@ export type CashbookCategory =
   | 'fertilizer_labor'
   | 'pesticide'
   | 'harvest_labor'
+  | 'planting_labor'
   | 'maintenance'
   | 'transport';
 
@@ -188,6 +250,8 @@ export interface DiagnosticInput {
   differential_checks_verified: string[];
 }
 
+export type HotspotStatus = 'active' | 'treated' | 'controlled';
+
 export interface DiagnosticReport {
   id: string;
   block_id: string;
@@ -197,6 +261,7 @@ export interface DiagnosticReport {
   spread_pattern: SpreadPattern;
   has_gps_photo: boolean;
   photo_coords?: string;
+  photo_id?: string;
   has_fertilizer_history_12m: boolean;
   differential_checks_verified: string[];
   evidence_score: number;
@@ -207,6 +272,16 @@ export interface DiagnosticReport {
   condition_code?: string;
   condition_title?: string;
   severity_level?: 'critical' | 'moderate';
+  applied_chemical_brand?: string;
+  applied_moa_code?: string;
+  applied_tank_summary?: string;
+  follow_up_days?: number;
+  follow_up_status?: 'pending' | 'completed';
+  hotspot_row?: number;
+  hotspot_palm?: number;
+  hotspot_lat?: number;
+  hotspot_lng?: number;
+  hotspot_status?: HotspotStatus;
 }
 
 export interface OutboxItem {
@@ -224,4 +299,59 @@ export interface WeatherState {
   status: WeatherWindowStatus;
   rainfall_7d_mm: number;
   dry_days_consecutive: number;
+  source?: WeatherDataSource;
+  last_fetched_at?: string;
+  forecast_today_mm?: number;
+  forecast_next_3d_mm?: number;
+  forecast_next_7d_mm?: number;
+  spray_window_status?: SprayWindowStatus;
+  daily_forecast?: DailyWeatherForecastPoint[];
+  coords_label?: string;
 }
+
+export type CoopDuesStatus = 'paid' | 'unpaid';
+
+export interface CoopDuesRecord {
+  id: string;
+  uid: string;
+  year: number;
+  month: number; // 1..12
+  status: CoopDuesStatus;
+  amount_idr: number;
+  paid_date?: string | null; // YYYY-MM-DD
+  notes?: string | null;
+  recorded_by: string;
+}
+
+export interface CoopSettings {
+  id: 'dues_config';
+  default_monthly_amount_idr: number;
+  due_day_of_month: number; // 1..28
+  coop_name?: string | null;
+  updated_by: string;
+}
+
+export type AnnouncementCategory =
+  | 'pupuk_subsidi'
+  | 'penyuluhan'
+  | 'iuran_kas'
+  | 'umum';
+
+export type AnnouncementPriority = 'normal' | 'penting';
+
+export interface CoopAnnouncement {
+  id: string;
+  title: string;
+  category: AnnouncementCategory;
+  priority: AnnouncementPriority;
+  event_date?: string | null; // YYYY-MM-DD
+  location?: string | null;
+  target_group?: string | null; // 'ALL' or specific farmer_group_code / village
+  body: string;
+  is_active: boolean;
+  author_uid: string;
+  author_name: string;
+  created_at: string; // YYYY-MM-DD
+  updated_at_iso?: string;
+}
+

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   APIProvider,
   APILoadingStatus,
@@ -34,7 +34,7 @@ interface GardenLocationPickerProps {
 type LocationOptionMode = 'none' | 'map' | 'manual';
 
 const DEFAULT_PALM_BELT_CENTER: GardenCoordinates = { lat: 0.5071, lng: 101.4478 };
-const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+const MAPS_API_KEY = import.meta.env?.VITE_GOOGLE_MAPS_API_KEY || '';
 
 function roundCoord(value: number): number {
   return Math.round(value * 100000) / 100000;
@@ -245,6 +245,14 @@ export const GardenLocationPicker: React.FC<GardenLocationPickerProps> = ({
     }
   }, [coords]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const handleGetGps = () => {
     setManualError('');
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -256,6 +264,7 @@ export const GardenLocationPicker: React.FC<GardenLocationPickerProps> = ({
     setStatusNotice('Mendeteksi posisi GPS perangkat...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!isMountedRef.current) return;
         const nextCoords = {
           lat: roundCoord(pos.coords.latitude),
           lng: roundCoord(pos.coords.longitude),
@@ -270,6 +279,7 @@ export const GardenLocationPicker: React.FC<GardenLocationPickerProps> = ({
         setGpsLoading(false);
       },
       () => {
+        if (!isMountedRef.current) return;
         setGpsLoading(false);
         setStatusNotice(
           'Izin GPS tidak tersedia. Silakan gunakan "Pilih di Peta" atau "Masukkan Koordinat Kebun/Lahan".'
@@ -495,7 +505,7 @@ export const GardenLocationPicker: React.FC<GardenLocationPickerProps> = ({
             </APIProvider>
           ) : (
             <div className="p-4 rounded-xl bg-[#FDF6E7] border border-[#B58328] text-xs text-[#7A5512]">
-              Kunci Google Maps belum aktif di environment ini. Gunakan opsi <strong>Ambil Koordinat GPS</strong> atau <strong>Masukkan Koordinat Kebun/Lahan</strong> di atas.
+              Kunci Google Maps belum aktif di lingkungan ini. Gunakan opsi <strong>Ambil Koordinat GPS</strong> atau <strong>Masukkan Koordinat Kebun/Lahan</strong> di atas.
             </div>
           )}
         </div>

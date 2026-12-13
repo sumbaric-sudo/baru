@@ -36,6 +36,8 @@ test('parseLocaleNumber handles empty strings, Indonesian commas, and invalid in
   assert.equal(parseLocaleNumber('12,5'), 12.5);
   assert.equal(parseLocaleNumber('0,5'), 0.5);
   assert.equal(parseLocaleNumber('1.500,25'), 1500.25);
+  assert.equal(parseLocaleNumber('1.500.000'), 1500000);
+  assert.equal(parseLocaleNumber('2.5'), 2.5);
   assert.equal(parseLocaleNumber('2850'), 2850);
   assert.equal(parseLocaleNumber(15500), 15500);
 });

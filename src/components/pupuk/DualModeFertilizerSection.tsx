@@ -28,7 +28,7 @@ import {
   type SimpleStageCode,
   type SimpleTopographyKind,
 } from '../../data/fertilizerKnowledge';
-import { classifyLand } from '../../utils/agronomyEngine';
+import { classifyLand, deriveBlockStageDefaults } from '../../utils/agronomyEngine';
 import {
   calculateExpertPrecisionPlan,
   calculateSimplePpksPlan,
@@ -42,43 +42,13 @@ import { parseLocaleNumber } from '../../utils/formHelpers';
 interface DualModeFertilizerSectionProps {
   block: BlockProfile;
   farmerMode: FarmerViewMode;
+  canAccessExpertMode?: boolean;
 }
 
 function deriveDefaultsFromBlock(block: BlockProfile, currentYear = new Date().getFullYear()) {
-  const age = Math.max(0, currentYear - block.planting_year);
-  const simpleStage: SimpleStageCode =
-    age === 0
-      ? 'LUBANG_TANAM'
-      : age === 1
-      ? 'TBM_1'
-      : age === 2
-      ? 'TBM_2'
-      : age === 3
-      ? 'TBM_3'
-      : age <= 4
-      ? 'TM_3_4'
-      : age <= 8
-      ? 'TM_5_8'
-      : age <= 15
-      ? 'TM_9_15'
-      : age <= 20
-      ? 'TM_16_20'
-      : 'TM_GT_20';
-
-  const expertPhase: ExpertPhaseCode =
-    age === 0
-      ? 'TBM_0'
-      : age === 1
-      ? 'TBM_1'
-      : age === 2
-      ? 'TBM_2'
-      : age === 3
-      ? 'TBM_3'
-      : age <= 7
-      ? 'TM_MUDA'
-      : age <= 14
-      ? 'TM_DEWASA'
-      : 'TM_TUA';
+  const stageDefaults = deriveBlockStageDefaults(block.planting_year, currentYear);
+  const simpleStage: SimpleStageCode = stageDefaults.simpleStage;
+  const expertPhase: ExpertPhaseCode = stageDefaults.expertPhase;
 
   const simpleSoil: SimpleSoilKind = block.soil_type === 'peat' ? 'gambut' : 'mineral';
   const simpleTopo: SimpleTopographyKind =
@@ -119,6 +89,8 @@ function deriveDefaultsFromBlock(block: BlockProfile, currentYear = new Date().g
   return {
     simpleStage,
     expertPhase,
+    isCurrentYearPlanting: stageDefaults.isCurrentYearPlanting,
+    isFuturePlanting: stageDefaults.isFuturePlanting,
     simpleSoil,
     simpleTopo,
     landClass,
@@ -136,20 +108,29 @@ function deriveDefaultsFromBlock(block: BlockProfile, currentYear = new Date().g
 export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps> = ({
   block,
   farmerMode,
+  canAccessExpertMode = false,
 }) => {
   const initial = useMemo(() => deriveDefaultsFromBlock(block), [block]);
 
-  // Mode selector synced initially with farmerMode, user can freely toggle between Sederhana & Pakar
+  // Mode selector synced initially with farmerMode; Mode Pakar restricted to Admin/Owner
   const [advisoryMode, setAdvisoryMode] = useState<FertilizerAdvisoryMode>(
-    farmerMode === 'profesional' ? 'pakar' : 'sederhana'
+    canAccessExpertMode && farmerMode === 'profesional' ? 'pakar' : 'sederhana'
   );
   const [autoSyncFarmerMode, setAutoSyncFarmerMode] = useState(true);
 
   useEffect(() => {
+    if (!canAccessExpertMode) {
+      setAdvisoryMode('sederhana');
+      return;
+    }
     if (autoSyncFarmerMode) {
       setAdvisoryMode(farmerMode === 'profesional' ? 'pakar' : 'sederhana');
     }
-  }, [farmerMode, autoSyncFarmerMode]);
+  }, [farmerMode, autoSyncFarmerMode, canAccessExpertMode]);
+
+  const effectiveAdvisoryMode: FertilizerAdvisoryMode = canAccessExpertMode
+    ? advisoryMode
+    : 'sederhana';
 
   // Mode Sederhana State
   const [simpleStage, setSimpleStage] = useState<SimpleStageCode>(initial.simpleStage);
@@ -278,19 +259,19 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
   const routingInfo = useMemo(
     () =>
       routeFertilizerMode({
-        explicitPreference: advisoryMode,
-        hasLandClassS1S3: advisoryMode === 'pakar',
+        explicitPreference: effectiveAdvisoryMode,
+        hasLandClassS1S3: effectiveAdvisoryMode === 'pakar',
         hasSlopeOrSpodosol:
-          advisoryMode === 'pakar' &&
+          effectiveAdvisoryMode === 'pakar' &&
           (expertSlopeKind === 'teras_gt15' || expertSlopeKind === 'pasir_spodosol'),
-        hasSeedCertificationOrVariety: advisoryMode === 'pakar',
-        hasTargetTbs: advisoryMode === 'pakar' && Boolean(expertTargetTbs),
-        hasJangkos: advisoryMode === 'pakar' && expertJangkos,
-        hasLsuPro: advisoryMode === 'pakar' && expertLsuPro,
-        hasPilotBlockEvaluation: advisoryMode === 'pakar' && Boolean(pilotCode),
-        hasEvidenceScoreEval: advisoryMode === 'pakar',
+        hasSeedCertificationOrVariety: effectiveAdvisoryMode === 'pakar',
+        hasTargetTbs: effectiveAdvisoryMode === 'pakar' && Boolean(expertTargetTbs),
+        hasJangkos: effectiveAdvisoryMode === 'pakar' && expertJangkos,
+        hasLsuPro: effectiveAdvisoryMode === 'pakar' && expertLsuPro,
+        hasPilotBlockEvaluation: effectiveAdvisoryMode === 'pakar' && Boolean(pilotCode),
+        hasEvidenceScoreEval: effectiveAdvisoryMode === 'pakar',
       }),
-    [advisoryMode, expertSlopeKind, expertTargetTbs, expertJangkos, expertLsuPro, pilotCode]
+    [effectiveAdvisoryMode, expertSlopeKind, expertTargetTbs, expertJangkos, expertLsuPro, pilotCode]
   );
 
   const parsedSimpleArea = parseLocaleNumber(simpleAreaHa);
@@ -362,7 +343,7 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
   );
 
   const activeFrequency =
-    advisoryMode === 'sederhana' ? simplePlan.frequency : expertPlan.frequency;
+    effectiveAdvisoryMode === 'sederhana' ? simplePlan.frequency : expertPlan.frequency;
 
   return (
     <section
@@ -375,49 +356,53 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
           <div className="flex items-start sm:items-center gap-2">
             <SlidersHorizontal className="w-5 h-5 text-[#1B4332] shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
             <h2 id="dual-mode-pupuk-heading" className="text-base sm:text-lg font-extrabold text-[#0F172A] break-words">
-              Rekomendasi Dosis Pupuk Dual-Mode (PPKS 2025 vs Mode Pakar)
+              {canAccessExpertMode
+                ? 'Rekomendasi Dosis Pupuk Dual-Mode (PPKS 2025 vs Mode Pakar)'
+                : 'Rekomendasi Dosis Pupuk Standar (PPKS 2025)'}
             </h2>
           </div>
           <p className="text-xs text-slate-600 mt-1 break-words">{routingInfo.reason}</p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0 xl:shrink-0">
-          <div
-            role="group"
-            aria-label="Pilih mode rekomendasi dosis pupuk"
-            className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto bg-[#F8FAFC] border border-slate-300 rounded-xl p-1 gap-1 sm:gap-0 min-w-0"
-          >
-            <button
-              type="button"
-              data-testid="mode-btn-sederhana"
-              onClick={() => {
-                setAutoSyncFarmerMode(false);
-                setAdvisoryMode('sederhana');
-              }}
-              className={`min-h-[44px] px-2 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold leading-tight transition-colors text-center break-words ${
-                advisoryMode === 'sederhana'
-                  ? 'bg-[#1B4332] text-white'
-                  : 'text-slate-700 hover:bg-slate-200/70'
-              }`}
+          {canAccessExpertMode && (
+            <div
+              role="group"
+              aria-label="Pilih mode rekomendasi dosis pupuk"
+              className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto bg-[#F8FAFC] border border-slate-300 rounded-xl p-1 gap-1 sm:gap-0 min-w-0"
             >
-              Mode Sederhana (PPKS 2025)
-            </button>
-            <button
-              type="button"
-              data-testid="mode-btn-pakar"
-              onClick={() => {
-                setAutoSyncFarmerMode(false);
-                setAdvisoryMode('pakar');
-              }}
-              className={`min-h-[44px] px-2 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold leading-tight transition-colors text-center break-words ${
-                advisoryMode === 'pakar'
-                  ? 'bg-[#1B4332] text-white'
-                  : 'text-slate-700 hover:bg-slate-200/70'
-              }`}
-            >
-              Mode Pakar (Presisi)
-            </button>
-          </div>
+              <button
+                type="button"
+                data-testid="mode-btn-sederhana"
+                onClick={() => {
+                  setAutoSyncFarmerMode(false);
+                  setAdvisoryMode('sederhana');
+                }}
+                className={`min-h-[44px] px-2 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold leading-tight transition-colors text-center break-words ${
+                  effectiveAdvisoryMode === 'sederhana'
+                    ? 'bg-[#1B4332] text-white'
+                    : 'text-slate-700 hover:bg-slate-200/70'
+                }`}
+              >
+                Mode Sederhana (PPKS 2025)
+              </button>
+              <button
+                type="button"
+                data-testid="mode-btn-pakar"
+                onClick={() => {
+                  setAutoSyncFarmerMode(false);
+                  setAdvisoryMode('pakar');
+                }}
+                className={`min-h-[44px] px-2 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold leading-tight transition-colors text-center break-words ${
+                  effectiveAdvisoryMode === 'pakar'
+                    ? 'bg-[#1B4332] text-white'
+                    : 'text-slate-700 hover:bg-slate-200/70'
+                }`}
+              >
+                Mode Pakar (Presisi)
+              </button>
+            </div>
+          )}
 
           <button
             type="button"
@@ -443,7 +428,7 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
         </div>
       </div>
 
-      {advisoryMode === 'sederhana' ? (
+      {effectiveAdvisoryMode === 'sederhana' ? (
         <div className="space-y-5">
           {/* Quick Inputs Mode Sederhana (3-column wide layout so no select label truncates) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -467,6 +452,11 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                 <option value="TM_16_20">TM 16–20 Tahun</option>
                 <option value="TM_GT_20">TM &gt;20 Tahun</option>
               </select>
+              {initial.isCurrentYearPlanting && (
+                <p className="text-[11px] text-[#2D6A4F] font-medium mt-1 leading-snug">
+                  Tanam {block.planting_year} pada tahun berjalan otomatis memakai acuan TBM 1 (≤1 thn); pilih Lubang Tanam hanya untuk persiapan tanam awal.
+                </p>
+              )}
             </div>
 
             <div className="min-w-0">
