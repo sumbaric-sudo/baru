@@ -268,7 +268,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
     const cleanFarmer = farmerName.trim();
     const cleanBlock = blockName.trim();
     const cleanVillage = villageName.trim();
-    const cleanGroup = groupCode.trim().toUpperCase();
+    const cleanGroup = groupCode.trim();
     const areaNumRaw = parseLocaleNumber(areaHa);
     const areaNum = Number.isFinite(areaNumRaw) ? round2(areaNumRaw) : Number.NaN;
     const palmsRaw = parseLocaleNumber(totalPalms);
@@ -584,7 +584,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                 </button>
               )}
               <p className="text-sm text-slate-700 leading-relaxed">
-                Isi data kebun sawit Anda sendiri. Seluruh perhitungan dosis pupuk Smart PMH, catatan panen, buku kas, dan Field Log Dokter Sawit akan otomatis menyesuaikan dengan data kebun ini.
+                Isi data kebun sawit Anda sendiri. Seluruh perhitungan pupuk Dosis Presisi, catatan panen, buku kas, dan Field Log Dokter Sawit akan otomatis menyesuaikan dengan data kebun ini.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -776,7 +776,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     onChange={(e) => setCohort(e.target.value as TreatmentCohort)}
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
                   >
-                    <option value="PERLAKUAN_PMH_UTAMA">Pemupukan Smart PMH</option>
+                    <option value="PERLAKUAN_PMH_UTAMA">Pemupukan Dosis Presisi</option>
                     <option value="DEMPLOT_PENDAMPINGAN">Demplot Pendampingan</option>
                     <option value="BLOK_KONTROL_SWADAYA">Kebun Swadaya / Mandiri</option>
                   </select>

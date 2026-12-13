@@ -341,6 +341,9 @@ export const UserApprovalQueueSection: React.FC<UserApprovalQueueSectionProps> =
                               setRejectingUid(null);
                               setSuspendingUid(null);
                               setRevokingUid(null);
+                              setAdminConfirm(null);
+                              setDeletingUid(null);
+                              setDeleteConfirmInput('');
                               void onApproveUser(u.uid);
                             }}
                             className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
@@ -363,6 +366,9 @@ export const UserApprovalQueueSection: React.FC<UserApprovalQueueSectionProps> =
                             onClick={() => {
                               setRevokingUid(null);
                               setSuspendingUid(null);
+                              setAdminConfirm(null);
+                              setDeletingUid(null);
+                              setDeleteConfirmInput('');
                               setRejectionInput('');
                               setRejectingUid(u.uid);
                             }}
@@ -380,6 +386,9 @@ export const UserApprovalQueueSection: React.FC<UserApprovalQueueSectionProps> =
                             onClick={() => {
                               setRejectingUid(null);
                               setSuspendingUid(null);
+                              setAdminConfirm(null);
+                              setDeletingUid(null);
+                              setDeleteConfirmInput('');
                               void onRevokeUser(u.uid);
                             }}
                             className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-xs font-bold transition-colors"
@@ -396,6 +405,8 @@ export const UserApprovalQueueSection: React.FC<UserApprovalQueueSectionProps> =
                               setRejectingUid(null);
                               setRevokingUid(null);
                               setAdminConfirm(null);
+                              setDeletingUid(null);
+                              setDeleteConfirmInput('');
                               setSuspensionInput('');
                               setSuspendingUid(u.uid);
                             }}
@@ -414,6 +425,8 @@ export const UserApprovalQueueSection: React.FC<UserApprovalQueueSectionProps> =
                               setRejectingUid(null);
                               setSuspendingUid(null);
                               setAdminConfirm(null);
+                              setDeletingUid(null);
+                              setDeleteConfirmInput('');
                               setRevokingUid(u.uid);
                             }}
                             className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-[#FDECEC] hover:border-[#9B2226]/40 hover:text-[#9B2226] disabled:opacity-50 text-slate-700 text-xs font-bold transition-colors"
@@ -433,6 +446,8 @@ export const UserApprovalQueueSection: React.FC<UserApprovalQueueSectionProps> =
                                 setRejectingUid(null);
                                 setSuspendingUid(null);
                                 setRevokingUid(null);
+                                setDeletingUid(null);
+                                setDeleteConfirmInput('');
                                 setAdminConfirm({ uid: u.uid, mode: 'grant' });
                               }}
                               className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#1B4332]/40 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-[#1B4332] text-xs font-bold flex items-center gap-1.5 transition-colors"
@@ -733,7 +748,7 @@ export const UserApprovalQueueSection: React.FC<UserApprovalQueueSectionProps> =
                       </span>
                     </div>
                     <p className="text-[11px] text-[#7F1D1D] leading-relaxed">
-                      Tindakan ini <strong>tidak dapat dibatalkan</strong>. Profil akun, seluruh blok kebun, catatan panen, pemupukan, buku kas, laporan Dokter Sawit, foto, harga kios kustom, dan catatan iuran koperasi milik akun ini akan dihapus permanen. Sesi aktif pengguna akan langsung keluar dan jika ingin memakai aplikasi lagi, pengguna harus membuat/mendaftar akun ulang dari awal.
+                      Tindakan ini <strong>tidak dapat dibatalkan</strong>. Profil akun, seluruh blok kebun, catatan panen, pemupukan, buku kas, laporan Dokter Sawit, foto, harga kios kustom, dan catatan iuran koperasi milik akun ini akan dihapus permanen dari database aplikasi. Identitas login Google tetap tercatat di Firebase Authentication; sesi aktif pengguna akan langsung keluar dan jika login lagi, akun tersebut diperlakukan sebagai pendaftar baru yang perlu persetujuan ulang.
                     </p>
                     <label
                       htmlFor={`delete-confirm-${u.uid}`}

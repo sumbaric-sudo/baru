@@ -113,6 +113,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   const [areaHa, setAreaHa] = useState('');
   const [totalPalms, setTotalPalms] = useState('');
   const [plantingYear, setPlantingYear] = useState('');
+  const [plantingMonth, setPlantingMonth] = useState('');
   const [soilType, setSoilType] = useState<SoilType>('pmk');
   const [topography, setTopography] = useState<Topography>('flat');
   const [seedStatus, setSeedStatus] = useState<SeedStatus>('certified');
@@ -185,6 +186,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
     setAreaHa(String(selectedBlock.area_ha));
     setTotalPalms(String(selectedBlock.total_palms));
     setPlantingYear(String(selectedBlock.planting_year));
+    setPlantingMonth(selectedBlock.planting_month ? String(selectedBlock.planting_month) : '');
     setSoilType(selectedBlock.soil_type);
     setTopography(selectedBlock.topography);
     setSeedStatus(selectedBlock.seed_status);
@@ -215,7 +217,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
     const cleanFarmer = farmerName.trim();
     const cleanBlock = blockName.trim();
     const cleanVillage = villageName.trim();
-    const cleanGroup = groupCode.trim().toUpperCase();
+    const cleanGroup = groupCode.trim();
     const areaNumRaw = parseLocaleNumber(areaHa);
     const areaNum = Number.isFinite(areaNumRaw) ? round2(areaNumRaw) : Number.NaN;
     const palmsRaw = parseLocaleNumber(totalPalms);
@@ -260,6 +262,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
       block_name: cleanBlock,
       area_ha: areaNum,
       planting_year: yearNum,
+      planting_month: plantingMonth ? Number(plantingMonth) : null,
       total_palms: palmsNum,
       soil_type: soilType,
       topography,
@@ -318,6 +321,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
           block_name: selectedBlock.block_name,
           area_ha: selectedBlock.area_ha,
           planting_year: selectedBlock.planting_year,
+          planting_month: selectedBlock.planting_month ?? null,
           total_palms: selectedBlock.total_palms,
           soil_type: selectedBlock.soil_type,
           topography: selectedBlock.topography,
@@ -342,6 +346,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
           block_name: selectedBlock.block_name,
           area_ha: selectedBlock.area_ha,
           planting_year: selectedBlock.planting_year,
+          planting_month: selectedBlock.planting_month ?? null,
           total_palms: selectedBlock.total_palms,
           soil_type: selectedBlock.soil_type,
           topography: selectedBlock.topography,
@@ -611,6 +616,32 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                   </div>
 
                   <div>
+                    <label htmlFor="prof-month" className="block text-xs font-bold text-slate-700 mb-1">
+                      Bulan Tanam <span className="font-normal text-slate-500">(opsional, TBM)</span>
+                    </label>
+                    <select
+                      id="prof-month"
+                      value={plantingMonth}
+                      onChange={(e) => setPlantingMonth(e.target.value)}
+                      className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
+                    >
+                      <option value="">Tidak dicatat</option>
+                      <option value="1">Januari</option>
+                      <option value="2">Februari</option>
+                      <option value="3">Maret</option>
+                      <option value="4">April</option>
+                      <option value="5">Mei</option>
+                      <option value="6">Juni</option>
+                      <option value="7">Juli</option>
+                      <option value="8">Agustus</option>
+                      <option value="9">September</option>
+                      <option value="10">Oktober</option>
+                      <option value="11">November</option>
+                      <option value="12">Desember</option>
+                    </select>
+                  </div>
+
+                  <div>
                     <label htmlFor="prof-soil" className="block text-xs font-bold text-slate-700 mb-1">
                       Jenis Tanah
                     </label>
@@ -629,7 +660,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
 
                   <div>
                     <label htmlFor="prof-topo" className="block text-xs font-bold text-slate-700 mb-1">
-                      Topografi Lahan
+                      Topografi Lahan (°)
                     </label>
                     <select
                       id="prof-topo"
@@ -637,9 +668,9 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                       onChange={(e) => setTopography(e.target.value as Topography)}
                       className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
                     >
-                      <option value="flat">Datar (&lt;8%)</option>
-                      <option value="undulating">Bergelombang (8–15%)</option>
-                      <option value="hilly">Berbukit (&gt;15%)</option>
+                      <option value="flat">Datar (&lt;8°)</option>
+                      <option value="undulating">Bergelombang (8–15°)</option>
+                      <option value="hilly">Berbukit (&gt;15°)</option>
                     </select>
                   </div>
 
@@ -668,7 +699,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                       onChange={(e) => setCohort(e.target.value as TreatmentCohort)}
                       className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
                     >
-                      <option value="PERLAKUAN_PMH_UTAMA">Pemupukan Smart PMH</option>
+                      <option value="PERLAKUAN_PMH_UTAMA">Pemupukan Dosis Presisi</option>
                       <option value="DEMPLOT_PENDAMPINGAN">Demplot Pendampingan</option>
                       <option value="BLOK_KONTROL_SWADAYA">Kebun Swadaya / Mandiri</option>
                     </select>

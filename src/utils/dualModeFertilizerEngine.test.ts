@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EXPERT_BASE_NUTRIENT_MATRIX,
+  EXPERT_EVIDENCE_ITEMS,
+  NON_CERTIFIED_SEED_FACTOR,
   PILOT_BLOCK_BENCHMARKS,
   PPKS_2025_PRODUCTION_STANDARDS,
   SPATIAL_PILOT_CONTEXT,
@@ -176,18 +178,20 @@ test('Mode Pakar deterministic formulas, Kieserite 27% vs Dolomit 18%, B*3.22, R
   const ureaLine = stdMineral.physicalDoses.find((d) => d.key === 'UREA')!;
   assert.equal(ureaLine.kgPerPalmYear, round2(1.35 / 0.46)); // 2.93
   assert.equal(ureaLine.totalSacks50kg, Math.ceil((2.93 * 272) / 50)); // ceil(796.96/50) = 16
+  const borateLine = stdMineral.physicalDoses.find((d) => d.key === 'BORATE46')!;
+  assert.equal(borateLine.totalSacks50kg, Math.ceil(borateLine.totalKgBlock / 25));
   assert.equal(
     stdMineral.grandTotalSacks50kg,
-    Math.ceil((stdMineral.grandTotalKgPerPalm * 2 * 136) / 50)
+    stdMineral.physicalDoses.reduce((sum, line) => sum + line.totalSacks50kg, 0)
   );
 
-  // 2. GAMBUT / Mode Pro LSU Defisit + Jangkos + Pasir Spodosol + Non-Certified (0.90) -> Kieserite 27%
+  // 2. GAMBUT / Mode Pro LSU Defisit + Jangkos + Pasir Spodosol + Non-Certified (0.75 unified) -> Kieserite 27%
   const expertPro = calculateExpertPrecisionPlan({
     phase: 'TM_DEWASA',
     landClass: 'S3',
     slopeKind: 'pasir_spodosol',
     slopePct: 8,
-    seedStatus: 'non_certified', // 0.90
+    seedStatus: 'non_certified', // 0.75 (NON_CERTIFIED_SEED_FACTOR)
     variety: 'PPKS Simalungun',
     jangkosActive: true, // -0.18 N, -0.72 K2O, -0.09 MgO
     lsuProActive: true, // triggers Kieserite 27%
@@ -205,14 +209,50 @@ test('Mode Pakar deterministic formulas, Kieserite 27% vs Dolomit 18%, B*3.22, R
   assert.equal(expertPro.magnesiumSource, 'Kieserite (27% MgO)');
   assert.equal(expertPro.frequency.splitsPerYear, 3);
   assert.equal(expertPro.multipliers.fLeach, 1.1);
-  assert.equal(expertPro.multipliers.fBibit, 0.9);
-  // N_Final = round3(max(0, (1.45 * 1.10 * 1.25) - 0.18) * 0.90) = round3((1.99375 - 0.18) * 0.9) = 1.632
-  assert.equal(expertPro.pureNutrientsFinal.N_Final, round3((1.45 * 1.1 * 1.25 - 0.18) * 0.9));
-  // K2O_Final = round3(max(0, (2.15 * 1.10 * 0.80) - 0.72) * 0.90)
-  assert.equal(expertPro.pureNutrientsFinal.K2O_Final, round3((2.15 * 1.1 * 0.8 - 0.72) * 0.9));
-  // MgO_Final = round3((0.60 - 0.09) * 0.90) = 0.459 -> Kieserite = round2(0.459/0.27) = 1.70
-  assert.equal(expertPro.pureNutrientsFinal.MgO_Final, 0.459);
-  assert.equal(expertPro.physicalDoses.find((d) => d.key === 'KIESERITE')?.kgPerPalmYear, 1.7);
+  assert.equal(expertPro.multipliers.fBibit, NON_CERTIFIED_SEED_FACTOR);
+  assert.equal(expertPro.multipliers.fBibit, 0.75);
+  assert.equal(
+    expertPro.pureNutrientsFinal.N_Final,
+    round3((1.45 * 1.1 * 1.25 - 0.18) * NON_CERTIFIED_SEED_FACTOR)
+  );
+  assert.equal(
+    expertPro.pureNutrientsFinal.K2O_Final,
+    round3((2.15 * 1.1 * 0.8 - 0.72) * NON_CERTIFIED_SEED_FACTOR)
+  );
+  // MgO_Final = round3((0.60 - 0.09) * 0.75) = 0.383 -> Kieserite = round2(0.383/0.27) = 1.42
+  assert.equal(expertPro.pureNutrientsFinal.MgO_Final, 0.383);
+  assert.equal(expertPro.physicalDoses.find((d) => d.key === 'KIESERITE')?.kgPerPalmYear, 1.42);
+
+  // 2b. Strict document verification mode: data present alone keeps LOCKED_SAFE_MODE
+  const dataOnlyExpert = calculateExpertPrecisionPlan({
+    phase: 'TM_DEWASA',
+    landClass: 'S2',
+    slopeKind: 'datar_lt8',
+    seedStatus: 'certified',
+    jangkosActive: true,
+    lsuProActive: true,
+    lsuNStatus: 'defisit',
+    lsuKStatus: 'defisit',
+    phosphateSource: 'RP',
+    scheme: 'tunggal',
+    areaHa: 1,
+    sph: 136,
+    evidenceChecklistIds: EXPERT_EVIDENCE_ITEMS.map((i) => i.id),
+    evidenceDataAvailableIds: ['soil_ssu_0_60', 'leaf_lsu_17', 'seed_cert_doc', 'slope_spatial_gis'],
+    evidenceVerifications: {
+      soil_ssu_0_60: {
+        docRef: 'LAB-1',
+        testDate: '2026-02-10',
+        issuer: '',
+        verifier: 'Ir. Andi',
+      },
+    },
+  });
+  assert.equal(dataOnlyExpert.evidenceBreakdown?.dataAvailableScore, 85);
+  assert.equal(dataOnlyExpert.evidenceBreakdown?.verifiedScore, 0);
+  assert.equal(dataOnlyExpert.evidenceScore, 0);
+  assert.equal(dataOnlyExpert.gateTier, 'LOCKED_SAFE_MODE');
+  assert.equal(dataOnlyExpert.multipliers.isConservativeFallback, true);
 
   // 3. Evidence Gate < 50% -> LOCKED_SAFE_MODE (conservative fallback disables LSU Pro push)
   const lockedSafe = calculateExpertPrecisionPlan({
@@ -432,7 +472,17 @@ test('Smallholder plot area 0.05 ha respects 0.01 ha lower bound in Simple and E
   assert.equal(expertSmall.totalPalms, 7);
 });
 
+test('determineSmartFrequency agronomicReason consistently uses degrees (°) instead of %', () => {
+  const steep = determineSmartFrequency({
+    mode: 'pakar',
+    landClass: 'S2',
+    slopeKind: 'teras_gt15',
+    slopePct: 18,
+  });
+  assert.match(steep.agronomicReason, />15°/);
+  assert.doesNotMatch(steep.agronomicReason, />15%/);
+});
+
 function tm915_10_12_target(plan: ReturnType<typeof calculateSimplePpksPlan>) {
   return plan.nutrientBalance?.target.P2O5;
 }
-

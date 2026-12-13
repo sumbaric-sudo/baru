@@ -570,7 +570,7 @@ export function generateComprehensiveResearchCsv(input: ResearchExportInput): st
       'Lat',
       'Lng',
       'Kelas_Lahan',
-      'Target_PMH_Ton_Ha_Thn',
+      'Target_Dosis_Presisi_Ton_Ha_Thn',
       'Realisasi_Ton_Ha_Thn',
       'BJR_Kg',
       'Kepatuhan_Pupuk_Persen',
@@ -1084,7 +1084,7 @@ export async function generateResearchExcelWorkbookBuffer(
     'Perlakuan Riset',
     'Luas (Ha)',
     'Kelas Lahan',
-    'Target PMH (t/ha/thn)',
+    'Target Dosis Presisi (t/ha/thn)',
     'Realisasi (t/ha/thn)',
     'BJR (kg)',
     'Kepatuhan Pupuk (%)',
@@ -1235,7 +1235,7 @@ export async function generateResearchExcelWorkbookBuffer(
       'LSU Mg (%)',
       'SSU pH Tanah',
       'Kelas Lahan',
-      'Target PMH (t/ha/thn)',
+      'Target Dosis Presisi (t/ha/thn)',
       'Realisasi (t/ha/thn)',
       'Total Panen (Kg)',
       'BJR Rata2 (Kg)',
@@ -1301,7 +1301,7 @@ export async function generateResearchExcelWorkbookBuffer(
     ws.addRow([]);
 
     // -----------------------------------------------------------------------
-    // TABEL 3: REKOMENDASI DOSIS PUPUK SMART PMH PER BLOK
+    // TABEL 3: REKOMENDASI DOSIS PRESISI PUPUK PER BLOK
     // -----------------------------------------------------------------------
     const t3Cols = [
       'ID Blok',
@@ -1320,7 +1320,7 @@ export async function generateResearchExcelWorkbookBuffer(
       'Estimasi Harga/Kg (IDR)',
       'Catatan Koreksi Lab & Antagonisme',
     ];
-    const t3Banner = ws.addRow(['TABEL 3: REKOMENDASI DOSIS PUPUK SMART PMH PER BLOK']);
+    const t3Banner = ws.addRow(['TABEL 3: REKOMENDASI DOSIS PRESISI PUPUK PER BLOK']);
     styleSectionTitleRow(ws, t3Banner, t3Cols.length);
     styleTableHeaderRow(ws.addRow(t3Cols), t3Cols.length);
 
@@ -1330,7 +1330,7 @@ export async function generateResearchExcelWorkbookBuffer(
     if (doseRows.length === 0) {
       addEmptyNoticeRow(
         ws,
-        'Belum ada rekomendasi Smart PMH karena petani belum memiliki blok kebun.',
+        'Belum ada rekomendasi Dosis Presisi karena petani belum memiliki blok kebun.',
         t3Cols.length
       );
     } else {

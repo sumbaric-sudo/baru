@@ -70,6 +70,7 @@ export interface BlockProfile {
   block_name: string;
   area_ha: number;
   planting_year: number;
+  planting_month?: number | null; // Optional 1..12 for exact TBM age in months
   total_palms: number;
   soil_type: SoilType;
   topography: Topography;
@@ -290,6 +291,7 @@ export interface OutboxItem {
   action: 'create' | 'update' | 'delete';
   payload_id: string;
   block_id?: string;
+  photo_id?: string;
   summary: string;
   created_at: string;
   status: 'pending' | 'synced';

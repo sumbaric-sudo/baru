@@ -16,6 +16,8 @@ import {
   Droplets,
   RefreshCw,
   WifiOff,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import type {
   BlockProfile,
@@ -132,6 +134,9 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
   );
 
   const [hoveredMonthKey, setHoveredMonthKey] = useState<string | null>(null);
+  const [forecastExpanded, setForecastExpanded] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : true
+  );
 
   React.useEffect(() => {
     setHoveredMonthKey(null);
@@ -415,9 +420,19 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
                 data-testid="weather-7d-forecast"
                 className="bg-white/85 rounded-xl border border-slate-200/90 p-3 space-y-2.5"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-xs text-slate-700 tabular-nums">
-                  <span className="font-extrabold text-[#0F172A]">
-                    Prakiraan Hujan 7 Hari ke Depan
+                <button
+                  type="button"
+                  aria-expanded={forecastExpanded}
+                  onClick={() => setForecastExpanded((prev) => !prev)}
+                  className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-xs text-slate-700 tabular-nums text-left min-h-[32px]"
+                >
+                  <span className="font-extrabold text-[#0F172A] inline-flex items-center gap-1.5">
+                    <span>Prakiraan Hujan 7 Hari ke Depan</span>
+                    {forecastExpanded ? (
+                      <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                    )}
                   </span>
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs">
                     <span>
@@ -432,36 +447,38 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
                       7 hr: <strong className="text-[#0F172A]">{weather.forecast_next_7d_mm ?? 0} mm</strong>
                     </span>
                   </div>
-                </div>
-                <div className="grid grid-cols-2 min-[360px]:grid-cols-4 sm:grid-cols-7 gap-2 sm:gap-1.5 text-center tabular-nums">
-                  {weather.daily_forecast.slice(0, 7).map((pt) => {
-                    const dayShort = pt.date.slice(5);
-                    const highRain = pt.rain_mm >= 10;
-                    const modRain = pt.rain_mm >= 2.5 && pt.rain_mm < 10;
-                    return (
-                      <div
-                        key={pt.date}
-                        className={`rounded-lg px-2 py-2 sm:px-1.5 sm:py-2 border text-xs sm:text-[11px] leading-tight ${
-                          highRain
-                            ? 'bg-[#FDECEC] border-[#9B2226]/35 text-[#9B2226]'
-                            : modRain
-                            ? 'bg-[#FDF6E7] border-[#B58328]/40 text-[#7A5512]'
-                            : 'bg-emerald-50/70 border-emerald-200 text-[#1B4332]'
-                        }`}
-                      >
-                        <div className="font-bold whitespace-nowrap">{dayShort}</div>
-                        <div className="font-extrabold mt-0.5 whitespace-nowrap">
-                          {pt.rain_mm.toFixed(0)} mm
-                        </div>
-                        {pt.rain_prob_pct !== null && (
-                          <div className="text-[10px] opacity-80 mt-0.5 whitespace-nowrap">
-                            {pt.rain_prob_pct}%
+                </button>
+                {forecastExpanded && (
+                  <div className="grid grid-cols-2 min-[360px]:grid-cols-4 sm:grid-cols-7 gap-2 sm:gap-1.5 text-center tabular-nums">
+                    {weather.daily_forecast.slice(0, 7).map((pt) => {
+                      const dayShort = pt.date.slice(5);
+                      const highRain = pt.rain_mm >= 10;
+                      const modRain = pt.rain_mm >= 2.5 && pt.rain_mm < 10;
+                      return (
+                        <div
+                          key={pt.date}
+                          className={`rounded-lg px-2 py-2 sm:px-1.5 sm:py-2 border text-xs sm:text-[11px] leading-tight ${
+                            highRain
+                              ? 'bg-[#FDECEC] border-[#9B2226]/35 text-[#9B2226]'
+                              : modRain
+                              ? 'bg-[#FDF6E7] border-[#B58328]/40 text-[#7A5512]'
+                              : 'bg-emerald-50/70 border-emerald-200 text-[#1B4332]'
+                          }`}
+                        >
+                          <div className="font-bold whitespace-nowrap">{dayShort}</div>
+                          <div className="font-extrabold mt-0.5 whitespace-nowrap">
+                            {pt.rain_mm.toFixed(0)} mm
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                          {pt.rain_prob_pct !== null && (
+                            <div className="text-[10px] opacity-80 mt-0.5 whitespace-nowrap">
+                              {pt.rain_prob_pct}%
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -563,7 +580,7 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
             <span className="text-sm font-semibold text-slate-500">ton/ha/thn</span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 tabular-nums">
-            Target PMH ({metrics.landClass}):{' '}
+            Target Dosis Presisi ({metrics.landClass}):{' '}
             <span className="font-bold text-[#0F172A]">{metrics.targetYieldTonHaYr.toFixed(1)} ton/ha/thn</span>
           </div>
         </div>
@@ -787,7 +804,7 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Chart 1: Tonase Bulanan & Tren BJR vs Target PMH */}
+          {/* Chart 1: Tonase Bulanan & Tren BJR vs Target Dosis Presisi */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5">
             <div className="flex items-center justify-between gap-2 mb-4">
               <div>
@@ -795,7 +812,7 @@ export const BerandaView: React.FC<BerandaViewProps> = ({
                   Tonase Bulanan &amp; Tren BJR
                 </h3>
                 <p className="text-xs text-slate-500 tabular-nums mt-0.5">
-                  Target bulanan setara PMH: {targetMonthlyTon.toFixed(2)} ton/bln
+                  Target bulanan setara Dosis Presisi: {targetMonthlyTon.toFixed(2)} ton/bln
                 </p>
               </div>
               <div className="flex items-center gap-3 text-xs font-semibold">

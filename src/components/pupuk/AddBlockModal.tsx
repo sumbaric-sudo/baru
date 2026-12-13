@@ -28,6 +28,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
   const [newBlockName, setNewBlockName] = useState('');
   const [newAreaHa, setNewAreaHa] = useState('');
   const [newPlantingYear, setNewPlantingYear] = useState('');
+  const [newPlantingMonth, setNewPlantingMonth] = useState('');
   const [newTotalPalms, setNewTotalPalms] = useState('');
   const [newSoilType, setNewSoilType] = useState<SoilType>('pmk');
   const [newTopography, setNewTopography] = useState<Topography>('flat');
@@ -55,7 +56,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
 
     const cleanFarmer = newFarmerName.trim();
     const cleanVillage = newVillageName.trim();
-    const cleanGroup = newGroupCode.trim().toUpperCase();
+    const cleanGroup = newGroupCode.trim();
     const cleanBlock = newBlockName.trim();
 
     if (!cleanFarmer || !cleanVillage || !cleanGroup || !cleanBlock) {
@@ -91,6 +92,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
       block_name: cleanBlock.slice(0, 120),
       area_ha: areaNum,
       planting_year: yearNum,
+      planting_month: newPlantingMonth ? Number(newPlantingMonth) : null,
       total_palms: palmsNum,
       soil_type: newSoilType,
       topography: newTopography,
@@ -195,7 +197,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
                 onChange={(e) => setNewCohort(e.target.value as TreatmentCohort)}
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
               >
-                <option value="PERLAKUAN_PMH_UTAMA">Perlakuan PMH Utama</option>
+                <option value="PERLAKUAN_PMH_UTAMA">Dosis Presisi Utama</option>
                 <option value="DEMPLOT_PENDAMPINGAN">Demplot Pendampingan</option>
                 <option value="BLOK_KONTROL_SWADAYA">Blok Kontrol Swadaya</option>
               </select>
@@ -254,7 +256,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
               <label htmlFor="nb-year" className="block text-xs font-bold text-slate-700 mb-1">
                 Tahun Tanam
@@ -271,6 +273,31 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
                 required
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm tabular-nums"
               />
+            </div>
+            <div>
+              <label htmlFor="nb-month" className="block text-xs font-bold text-slate-700 mb-1">
+                Bulan Tanam <span className="font-normal text-slate-500">(ops.)</span>
+              </label>
+              <select
+                id="nb-month"
+                value={newPlantingMonth}
+                onChange={(e) => setNewPlantingMonth(e.target.value)}
+                className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm"
+              >
+                <option value="">Tidak dicatat</option>
+                <option value="1">Januari</option>
+                <option value="2">Februari</option>
+                <option value="3">Maret</option>
+                <option value="4">April</option>
+                <option value="5">Mei</option>
+                <option value="6">Juni</option>
+                <option value="7">Juli</option>
+                <option value="8">Agustus</option>
+                <option value="9">September</option>
+                <option value="10">Oktober</option>
+                <option value="11">November</option>
+                <option value="12">Desember</option>
+              </select>
             </div>
             <div>
               <label htmlFor="nb-soil" className="block text-xs font-bold text-slate-700 mb-1">
@@ -290,7 +317,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
             </div>
             <div>
               <label htmlFor="nb-topo" className="block text-xs font-bold text-slate-700 mb-1">
-                Topografi
+                Topografi (°)
               </label>
               <select
                 id="nb-topo"
@@ -298,9 +325,9 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
                 onChange={(e) => setNewTopography(e.target.value as Topography)}
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm"
               >
-                <option value="flat">Datar (&lt;8%)</option>
-                <option value="undulating">Bergelombang (8–15%)</option>
-                <option value="hilly">Berbukit (&gt;15%)</option>
+                <option value="flat">Datar (&lt;8°)</option>
+                <option value="undulating">Bergelombang (8–15°)</option>
+                <option value="hilly">Berbukit (&gt;15°)</option>
               </select>
             </div>
             <div>
@@ -346,7 +373,7 @@ export const AddBlockModal: React.FC<AddBlockModalProps> = ({ onClose, onAddBloc
               type="submit"
               className="min-h-[48px] px-5 py-2 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-sm font-bold"
             >
-              Simpan Blok &amp; Hitung PMH
+              Simpan Blok &amp; Hitung Dosis Presisi
             </button>
           </div>
         </form>

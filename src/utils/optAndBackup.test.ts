@@ -13,12 +13,19 @@ import { filterHaraVisualCards, getHaraPartCategory } from './haraFilter';
 import {
   applyRestoredBackupToCollections,
   buildLocalBackupPayload,
+  checkLocalBackupExportBounds,
+  MAX_PHOTOS_IN_BACKUP,
+  MAX_RECORDS_PER_COLLECTION,
   parseAndValidateLocalBackup,
   parseLocalBackupSummary,
   serializeLocalBackupJson,
 } from './localBackup';
 import { filterOptVisualCards, getOptPartCategory } from './optFilter';
-import { compressFieldPhotoFile } from './photoStorage';
+import {
+  compressFieldPhotoFile,
+  getCompressedPhoto,
+  saveCompressedPhoto,
+} from './photoStorage';
 
 test('optFilter categorizes all 15 HAMA_VISUAL_DATA cards across the 4 plant-part buckets', () => {
   assert.equal(HAMA_VISUAL_DATA.length, 15);
@@ -351,4 +358,178 @@ test('applyRestoredBackupToCollections supports merge and replace modes with ide
   assert.equal(replaced.blocks[0].id, 'blk-new');
   assert.equal(replaced.selectedBlockId, 'blk-new');
   assert.equal(replaced.queuedCount, 1);
+});
+
+test('parseAndValidateLocalBackup rejects overflowing collections/photos without silent truncation and export checker mirrors limits (BUG-03)', () => {
+  const sampleHarvest = {
+    id: 'hrv-0',
+    block_id: 'blk-1',
+    date: '2026-12-01',
+    bunches_count: 5,
+    total_weight_kg: 100,
+    price_per_kg_idr: 2500,
+    bjr: 20,
+    rotation_days: null,
+    gross_revenue_idr: 250000,
+  };
+  const tooManyHarvests = Array.from({ length: MAX_RECORDS_PER_COLLECTION + 1 }, (_, i) => ({
+    ...sampleHarvest,
+    id: `hrv-${i}`,
+  }));
+  const overPayload = buildLocalBackupPayload({
+    blocks: [],
+    harvests: tooManyHarvests,
+    fertilizations: [],
+    cashbook: [],
+    diagnostics: [],
+    outbox: [],
+  });
+  const overJson = serializeLocalBackupJson(overPayload);
+  const exportCheck = checkLocalBackupExportBounds(overPayload, overJson);
+  assert.equal(exportCheck.withinLimits, false);
+  assert.match(exportCheck.error ?? '', /5001/);
+
+  const parsedOver = parseAndValidateLocalBackup(overJson);
+  assert.equal(parsedOver.valid, false);
+  assert.equal(parsedOver.overflowCount, 1);
+  assert.match(parsedOver.error ?? '', /terpotong diam-diam/i);
+
+  const tooManyPhotos: Record<string, { id: string; dataUrl: string; mimeType: string; sizeBytes: number; originalName: string; createdAt: string }> = {};
+  for (let i = 0; i < MAX_PHOTOS_IN_BACKUP + 2; i++) {
+    const id = `ph-${i}`;
+    tooManyPhotos[id] = {
+      id,
+      dataUrl: 'data:image/jpeg;base64,AAAA',
+      mimeType: 'image/jpeg',
+      sizeBytes: 3,
+      originalName: `${id}.jpg`,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    };
+  }
+  const photoOverPayload = buildLocalBackupPayload({
+    blocks: [],
+    harvests: [],
+    fertilizations: [],
+    cashbook: [],
+    diagnostics: [],
+    outbox: [],
+    fieldPhotos: tooManyPhotos,
+  });
+  const photoOverCheck = parseAndValidateLocalBackup(serializeLocalBackupJson(photoOverPayload));
+  assert.equal(photoOverCheck.valid, false);
+  assert.equal(photoOverCheck.overflowCount, 2);
+});
+
+test('saveCompressedPhoto rejects on IndexedDB open failure and never fakes persistence in memory fallback (BUG-01)', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    indexedDB: {
+      open: () => {
+        const req: {
+          error: { message: string };
+          onerror: null | (() => void);
+          onsuccess: null | (() => void);
+          onupgradeneeded: null | (() => void);
+          onblocked: null | (() => void);
+        } = {
+          error: { message: 'QuotaExceeded / Blocked' },
+          onerror: null,
+          onsuccess: null,
+          onupgradeneeded: null,
+          onblocked: null,
+        };
+        setTimeout(() => req.onerror?.(), 0);
+        return req;
+      },
+    },
+  };
+  try {
+    await assert.rejects(
+      () =>
+        saveCompressedPhoto({
+          id: 'ph-idb-fail',
+          dataUrl: 'data:image/jpeg;base64,AAAA',
+          mimeType: 'image/jpeg',
+          sizeBytes: 3,
+          originalName: 'test.jpg',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        }),
+      /IndexedDB/i
+    );
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+  // Confirm failed IDB write did not sneak into memoryFallbackStore
+  const fetched = await getCompressedPhoto('ph-idb-fail');
+  assert.equal(fetched, null);
+});
+
+test('parseAndValidateLocalBackup preserves planting_month (1-12) and pending_outbox photo_id', () => {
+  const raw = JSON.stringify({
+    app: 'Buku Pakar Sawit',
+    version: 1,
+    data: {
+      blocks: [
+        {
+          id: 'blk-tbm',
+          farmer_name: 'Pak Andi',
+          village_name: 'Kamang',
+          farmer_group_code: 'Koperasi MHS',
+          treatment_cohort: 'PERLAKUAN_PMH_UTAMA',
+          block_name: 'Blok TBM',
+          area_ha: 1.5,
+          planting_year: 2025,
+          planting_month: 8,
+          total_palms: 204,
+          soil_type: 'pmk',
+          topography: 'undulating',
+          seed_status: 'certified',
+          center_lat: null,
+          center_lng: null,
+          created_at: '2026-01-10',
+        },
+        {
+          id: 'blk-invalid-month',
+          farmer_name: 'Pak Budi',
+          village_name: 'Kamang',
+          farmer_group_code: 'Koperasi MHS',
+          treatment_cohort: 'PERLAKUAN_PMH_UTAMA',
+          block_name: 'Blok Invalid Month',
+          area_ha: 1,
+          planting_year: 2025,
+          planting_month: 15,
+          total_palms: 136,
+          soil_type: 'pmk',
+          topography: 'flat',
+          seed_status: 'certified',
+          center_lat: null,
+          center_lng: null,
+          created_at: '2026-01-10',
+        },
+      ],
+      harvests: [],
+      fertilizations: [],
+      cashbook: [],
+      diagnostics: [],
+      pending_outbox: [
+        {
+          id: 'ob-del-1',
+          entity_type: 'diagnostic',
+          action: 'delete',
+          payload_id: 'diag-1',
+          block_id: 'blk-tbm',
+          photo_id: 'photo-orphan-1',
+          summary: 'Hapus Field Log',
+          created_at: '2026-12-10T00:00:00.000Z',
+          status: 'pending',
+        },
+      ],
+    },
+  });
+
+  const validated = parseAndValidateLocalBackup(raw);
+  assert.equal(validated.valid, true);
+  assert.equal(validated.payload?.data.blocks[0]?.planting_month, 8);
+  assert.equal(validated.payload?.data.blocks[1]?.planting_month, null);
+  assert.equal(validated.payload?.data.pending_outbox?.[0]?.photo_id, 'photo-orphan-1');
 });

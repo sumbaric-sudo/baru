@@ -4,6 +4,7 @@ import {
   EXPERT_BASE_NUTRIENT_MATRIX,
   EXPERT_EVIDENCE_ITEMS,
   EXPERT_PHASE_LABELS,
+  NON_CERTIFIED_SEED_FACTOR,
   PILOT_BLOCK_BENCHMARKS,
   SPATIAL_PILOT_CONTEXT,
   SPECIAL_PRODUCT_GUARDRAILS,
@@ -29,6 +30,11 @@ import {
   type TbmSingleAppRow,
   type TmAgeBracket,
 } from '../data/fertilizerKnowledge';
+import {
+  evaluateEvidenceGate,
+  type EvidenceGateEvaluation,
+  type EvidenceVerificationMap,
+} from './evidenceGate';
 
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -267,7 +273,7 @@ export function determineSmartFrequency(input: SmartFrequencyInput): SmartFreque
       splitRatioLabel: '35% : 35% : 30%',
       calendarLabels: ['R1 (Feb–Mar · 35%)', 'R2 (Jun–Jul · 35%)', 'R3 (Okt–Nov · Sisa 30%)'],
       agronomicReason: isPasirOrSteep
-        ? 'Tanah berpasir/spodosol atau lereng >15%: wajib minimal 3×/tahun (35%:35%:30% dengan R3 = sisa pembulatan) + kompensasi leaching N & K₂O +10% pada Mode Pakar.'
+        ? 'Tanah berpasir/spodosol atau lereng >15°: wajib minimal 3×/tahun (35%:35%:30% dengan R3 = sisa pembulatan) + kompensasi leaching N & K₂O +10% pada Mode Pakar.'
         : isGambutExpert
         ? 'Lahan Gambut pada Mode Pakar: wajib 3×/tahun (35%:35%:30% dengan R3 = sisa pembulatan) dan sumber Mg otomatis Kieserite (27% MgO).'
         : 'Lahan berbukit (8–15°), berteras (>15°), atau berpasir: wajib dipecah 3×/tahun (35%:35%:30% dengan R3 = Dosis_Tahunan − R1 − R2) untuk menekan run-off & pencucian.',
@@ -362,8 +368,21 @@ const SIMPLE_STAGE_LABELS: Record<SimpleStageCode, string> = {
   TM_GT_20: 'TM >20 Tahun',
 };
 
-function compute50KgSacks(totalKg: number): number {
-  return totalKg > 0 ? Math.ceil(round3(totalKg) / 50) : 0;
+function getPackageWeightKg(nameOrKey: string): number {
+  const upper = nameOrKey.toUpperCase();
+  if (upper.includes('BORAT') || upper.includes('BORAX') || upper.includes('HGFB')) {
+    return 25;
+  }
+  return 50;
+}
+
+function computePackageSacks(totalKg: number, nameOrKey: string): number {
+  const pkgKg = getPackageWeightKg(nameOrKey);
+  return totalKg > 0 ? Math.ceil(round3(totalKg) / pkgKg) : 0;
+}
+
+function sumLineSacks(lines: Array<{ totalSacks50kg: number }>): number {
+  return lines.reduce((sum, line) => sum + line.totalSacks50kg, 0);
 }
 
 export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpksPlanResult {
@@ -425,7 +444,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
             r2PerPalm: stageRows.length === 1 ? 0 : splits.r2,
             r3PerPalm: stageRows.length > 1 && frequency.splitsPerYear === 3 ? splits.r3 : null,
             totalBlockKg,
-            totalSacks50kg: compute50KgSacks(totalBlockKg),
+            totalSacks50kg: computePackageSacks(totalBlockKg, m.name),
           };
         });
 
@@ -446,7 +465,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
         doses,
         tbmSingleSchedule: stageRows,
         grandTotalKgBlock,
-        grandTotalSacks50kg: compute50KgSacks(grandTotalKgBlock),
+        grandTotalSacks50kg: sumLineSacks(doses),
         hypothesisLabel: SPECIAL_PRODUCT_GUARDRAILS.hypothesisNotice,
         guardrailNotices: guardrails,
       };
@@ -515,7 +534,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
             r3PerPalm:
               stageSingleRows.length > 1 && frequency.splitsPerYear === 3 ? splits.r3 : null,
             totalBlockKg,
-            totalSacks50kg: compute50KgSacks(totalBlockKg),
+            totalSacks50kg: computePackageSacks(totalBlockKg, m.name),
           };
         });
 
@@ -577,7 +596,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
           },
         },
         grandTotalKgBlock,
-        grandTotalSacks50kg: compute50KgSacks(grandTotalKgBlock),
+        grandTotalSacks50kg: sumLineSacks(doses),
         hypothesisLabel: SPECIAL_PRODUCT_GUARDRAILS.hypothesisNotice,
         guardrailNotices: guardrails,
       };
@@ -621,7 +640,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
           r2PerPalm: stageRows.length === 1 ? 0 : splits.r2,
           r3PerPalm: stageRows.length > 1 && frequency.splitsPerYear === 3 ? splits.r3 : null,
           totalBlockKg,
-          totalSacks50kg: compute50KgSacks(totalBlockKg),
+          totalSacks50kg: computePackageSacks(totalBlockKg, m.name),
         };
       });
 
@@ -643,7 +662,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
       tbmCompoundSchedule: stageRows,
       npkGradeLabel: npkLabel,
       grandTotalKgBlock,
-      grandTotalSacks50kg: compute50KgSacks(grandTotalKgBlock),
+      grandTotalSacks50kg: sumLineSacks(doses),
       hypothesisLabel: SPECIAL_PRODUCT_GUARDRAILS.hypothesisNotice,
       guardrailNotices: guardrails,
     };
@@ -703,7 +722,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
           r2PerPalm: frequency.splitsPerYear === 2 ? round3(it.sem2) : split3.r2,
           r3PerPalm: frequency.splitsPerYear === 3 ? split3.r3 : null,
           totalBlockKg,
-          totalSacks50kg: compute50KgSacks(totalBlockKg),
+          totalSacks50kg: computePackageSacks(totalBlockKg, it.name),
         };
       });
 
@@ -723,7 +742,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
       frequency,
       doses,
       grandTotalKgBlock,
-      grandTotalSacks50kg: compute50KgSacks(grandTotalKgBlock),
+      grandTotalSacks50kg: sumLineSacks(doses),
       hypothesisLabel: SPECIAL_PRODUCT_GUARDRAILS.hypothesisNotice,
       guardrailNotices: guardrails,
     };
@@ -795,7 +814,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
         r2PerPalm: sp.r2,
         r3PerPalm: frequency.splitsPerYear === 3 ? sp.r3 : null,
         totalBlockKg,
-        totalSacks50kg: compute50KgSacks(totalBlockKg),
+        totalSacks50kg: computePackageSacks(totalBlockKg, m.name),
       };
     });
 
@@ -817,7 +836,7 @@ export function calculateSimplePpksPlan(input: SimpleFertilizerInput): SimplePpk
     npkGradeLabel,
     nutrientBalance: computed.nutrientBalance,
     grandTotalKgBlock,
-    grandTotalSacks50kg: compute50KgSacks(grandTotalKgBlock),
+    grandTotalSacks50kg: sumLineSacks(doses),
     hypothesisLabel: SPECIAL_PRODUCT_GUARDRAILS.hypothesisNotice,
     guardrailNotices: [
       ...guardrails,
@@ -851,6 +870,8 @@ export interface ExpertPrecisionInput {
   sph?: number;
   totalPalms?: number;
   evidenceChecklistIds: string[];
+  evidenceDataAvailableIds?: string[];
+  evidenceVerifications?: EvidenceVerificationMap;
   evidenceScoreOverride?: number;
   pilotBlockCode?: string | null;
 }
@@ -880,6 +901,7 @@ export interface ExpertPrecisionPlanResult {
   sph: number;
   totalPalms: number;
   evidenceScore: number;
+  evidenceBreakdown?: EvidenceGateEvaluation;
   gateTier: ExpertChemicalGateTier;
   gateSummary: string;
   unverifiedItems: string[];
@@ -955,12 +977,27 @@ export function calculateExpertPrecisionPlan(
       (e) => e.phase === input.phase && e.landClass === input.landClass
     ) ?? EXPERT_BASE_NUTRIENT_MATRIX[0];
 
-  // Evidence Score Calculation
-  const checkedSet = new Set(input.evidenceChecklistIds);
-  const calculatedScore = EXPERT_EVIDENCE_ITEMS.reduce(
-    (sum, item) => sum + (checkedSet.has(item.id) ? item.weight : 0),
-    0
-  );
+  // Evidence Score Calculation: when document verification records are supplied,
+  // strictly count ONLY items with complete verified document metadata.
+  const evidenceBreakdown =
+    input.evidenceVerifications !== undefined
+      ? evaluateEvidenceGate({
+          items: EXPERT_EVIDENCE_ITEMS,
+          dataAvailableIds: input.evidenceDataAvailableIds ?? [],
+          verificationRecords: input.evidenceVerifications,
+        })
+      : undefined;
+
+  const verifiedIds = evidenceBreakdown
+    ? evidenceBreakdown.verifiedIds
+    : input.evidenceChecklistIds;
+  const checkedSet = new Set(verifiedIds);
+  const calculatedScore = evidenceBreakdown
+    ? evidenceBreakdown.verifiedScore
+    : EXPERT_EVIDENCE_ITEMS.reduce(
+        (sum, item) => sum + (checkedSet.has(item.id) ? item.weight : 0),
+        0
+      );
   const evidenceScore = Math.max(
     0,
     Math.min(100, input.evidenceScoreOverride ?? calculatedScore)
@@ -972,10 +1009,10 @@ export function calculateExpertPrecisionPlan(
 
   const gateSummary =
     gateTier === 'LOCKED_SAFE_MODE'
-      ? 'LOCKED_SAFE_MODE (<50%): Hanya dosis konservatif / blanket aman yang diizinkan. Kalibrasi LSU Pro & ekspansi dosis dikunci hingga data bukti ≥50%.'
+      ? 'LOCKED_SAFE_MODE (<50%): Hanya dosis konservatif / blanket aman yang diizinkan. Kalibrasi LSU Pro & ekspansi dosis dikunci hingga bukti dokumen terverifikasi ≥50%.'
       : gateTier === 'PROVISIONAL_HYPOTHESIS'
-      ? 'PROVISIONAL_HYPOTHESIS (50–79%): Hipotesis kerja terhitung, wajib melengkapi item bukti yang belum terverifikasi sebelum eksekusi penuh.'
-      : 'VERIFIED_UNLOCKED (≥80%): Rekomendasi presisi penuh terbuka dengan bukti agronomi & laboratorium terverifikasi.';
+      ? 'PROVISIONAL_HYPOTHESIS (50–79%): Hipotesis kerja terhitung, wajib melengkapi bukti dokumen yang belum terverifikasi sebelum eksekusi penuh.'
+      : 'VERIFIED_UNLOCKED (≥80%): Rekomendasi presisi penuh terbuka dengan bukti dokumen agronomi & laboratorium terverifikasi.';
 
   const frequency = determineSmartFrequency({
     mode: 'pakar',
@@ -992,7 +1029,7 @@ export function calculateExpertPrecisionPlan(
   const kreditN = isConservativeFallback || !input.jangkosActive ? 0 : 0.18;
   const kreditK = isConservativeFallback || !input.jangkosActive ? 0 : 0.72;
   const kreditMg = isConservativeFallback || !input.jangkosActive ? 0 : 0.09;
-  const fBibit = input.seedStatus === 'non_certified' ? 0.9 : 1.0;
+  const fBibit = input.seedStatus === 'non_certified' ? NON_CERTIFIED_SEED_FACTOR : 1.0;
 
   // Deterministic Pure Nutrient Equations (§4.2)
   const N_Final = round3(Math.max(0, baseEntry.N * fLeach * mLsuN - kreditN) * fBibit);
@@ -1096,7 +1133,7 @@ export function calculateExpertPrecisionPlan(
         r2KgPerPalm: split.r2,
         r3KgPerPalm: frequency.splitsPerYear === 3 ? split.r3 : null,
         totalKgBlock,
-        totalSacks50kg: compute50KgSacks(totalKgBlock),
+        totalSacks50kg: computePackageSacks(totalKgBlock, m.key || m.name),
       };
     });
 
@@ -1104,7 +1141,7 @@ export function calculateExpertPrecisionPlan(
     physicalDoses.reduce((sum, item) => sum + item.kgPerPalmYear, 0)
   );
   const grandTotalKgBlock = round2(grandTotalKgPerPalm * totalPalms);
-  const grandTotalSacks50kg = compute50KgSacks(grandTotalKgBlock);
+  const grandTotalSacks50kg = sumLineSacks(physicalDoses);
 
   const pilotBenchmark = input.pilotBlockCode
     ? PILOT_BLOCK_BENCHMARKS.find((b) => b.code === input.pilotBlockCode) ?? null
@@ -1138,6 +1175,7 @@ export function calculateExpertPrecisionPlan(
     sph,
     totalPalms,
     evidenceScore,
+    evidenceBreakdown,
     gateTier,
     gateSummary,
     unverifiedItems,

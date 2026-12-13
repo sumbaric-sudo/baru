@@ -15,6 +15,7 @@ import {
   mergeRemoteBlocksSnapshot,
   mergeRemoteSubcollectionSnapshot,
   readLocationConfigured,
+  reconcileFullCloudSnapshot,
   resolveCloudSyncError,
   shouldAttemptAutoWeatherSync,
   WEATHER_RETRY_COOLDOWN_MS,
@@ -52,14 +53,21 @@ import {
   updateFertilizationInFirestore,
   updateHarvestInFirestore,
 } from '../firebase/firestoreSync';
-import { saveFieldPhotoToFirestore } from '../firebase/fieldPhotosSync';
+import {
+  deleteFieldPhotoFromFirestore,
+  saveFieldPhotoToFirestore,
+} from '../firebase/fieldPhotosSync';
 import { FERTILIZER_LABELS } from '../utils/agronomyEngine';
 import {
   applyRestoredBackupToCollections,
   type BackupRestoreMode,
   type LocalBackupPayload,
 } from '../utils/localBackup';
-import { getCompressedPhoto, saveCompressedPhoto } from '../utils/photoStorage';
+import {
+  deleteCompressedPhoto,
+  getCompressedPhoto,
+  saveCompressedPhoto,
+} from '../utils/photoStorage';
 import {
   recomputeBlockHarvestRotations,
   syncCashbookDelete,
@@ -211,81 +219,19 @@ export function useFarmStore() {
       cloudBlockOwnersRef.current = nextOwners;
       setCloudBlockIds(fetchedIds);
 
-      if (snapshot.blocks.length > 0) {
-        const ownCloudIds = snapshot.blocks
-          .filter((b) => b.ownerUid === uid)
-          .map((b) => b.id);
-
-        setState((prev) => {
-          const pendingFor = (
-            entity: OutboxItem['entity_type'],
-            action: OutboxItem['action']
-          ) =>
-            new Set(
-              prev.outbox
-                .filter((o) => o.status === 'pending' && o.entity_type === entity && o.action === action)
-                .map((o) => o.payload_id)
-            );
-
-          const pendingDelBlocks = pendingFor('block', 'delete');
-          const pendingUpdBlocks = pendingFor('block', 'update');
-          const pendingDelHarvests = pendingFor('harvest', 'delete');
-          const pendingUpdHarvests = pendingFor('harvest', 'update');
-          const pendingDelFerts = pendingFor('fertilization', 'delete');
-          const pendingUpdFerts = pendingFor('fertilization', 'update');
-          const pendingDelCash = pendingFor('cashbook', 'delete');
-          const pendingUpdCash = pendingFor('cashbook', 'update');
-          const pendingDelDiags = pendingFor('diagnostic', 'delete');
-          const pendingUpdDiags = pendingFor('diagnostic', 'update');
-
-          const nextBlocks = mergeById(
-            snapshot.blocks.filter((b) => !pendingDelBlocks.has(b.id) && !pendingUpdBlocks.has(b.id)),
-            prev.blocks.filter((b) => !pendingDelBlocks.has(b.id))
-          );
-          const nextHarvests = mergeById(
-            snapshot.harvests.filter((h) => !pendingDelHarvests.has(h.id) && !pendingUpdHarvests.has(h.id)),
-            prev.harvests.filter((h) => !pendingDelHarvests.has(h.id))
-          );
-          const nextFertilizations = mergeById(
-            snapshot.fertilizations.filter((f) => !pendingDelFerts.has(f.id) && !pendingUpdFerts.has(f.id)),
-            prev.fertilizations.filter((f) => !pendingDelFerts.has(f.id))
-          );
-          const nextCashbook = mergeById(
-            snapshot.cashbook.filter((c) => !pendingDelCash.has(c.id) && !pendingUpdCash.has(c.id)),
-            prev.cashbook.filter((c) => !pendingDelCash.has(c.id))
-          );
-          const nextDiagnostics = mergeById(
-            snapshot.diagnostics.filter((d) => !pendingDelDiags.has(d.id) && !pendingUpdDiags.has(d.id)),
-            prev.diagnostics.filter((d) => !pendingDelDiags.has(d.id))
-          );
-
-          const nextOwned =
-            ownCloudIds.length > 0
-              ? Array.from(new Set([...ownCloudIds, ...prev.ownedBlockIds]))
-              : prev.ownedBlockIds;
-
-          const nextSelected =
-            prev.selectedBlockId && nextBlocks.some((b) => b.id === prev.selectedBlockId)
-              ? prev.selectedBlockId
-              : (nextOwned[0] ?? nextBlocks[0]?.id ?? '');
-
-          return {
-            ...prev,
-            blocks: nextBlocks,
-            harvests: nextHarvests,
-            fertilizations: nextFertilizations,
-            cashbook: nextCashbook,
-            diagnostics: nextDiagnostics,
-            ownedBlockIds: nextOwned,
-            selectedBlockId: nextSelected,
-            lastSyncedAt: new Date().toISOString(),
-          };
-        });
-      } else {
-        setState((prev) => ({
-          ...prev,
-          lastSyncedAt: new Date().toISOString(),
-        }));
+      setState((prev) =>
+        reconcileFullCloudSnapshot({
+          prev,
+          uid,
+          snapshot,
+        })
+      );
+      if (snapshot.isTruncated) {
+        setCloudSyncError(
+          new Error(
+            'Sebagian riwayat cloud belum termuat seluruhnya karena melebihi batas baca per halaman. Data lokal yang belum tersinkron tetap dipertahankan.'
+          )
+        );
       }
     } catch (err) {
       if (activeUidRef.current === uid) {
@@ -1207,8 +1153,16 @@ export function useFarmStore() {
           current.diagnostics
         );
         if (activeUidRef.current !== capturedUid) return;
-        const { scopedBlock, seededHarvests, seededFertilizations, seededCashbook, seededDiagnostics } =
-          result;
+        const {
+          scopedBlock,
+          seededHarvests,
+          seededFertilizations,
+          seededCashbook,
+          seededDiagnostics,
+          copiedPhotoCount,
+          alreadyExisted,
+          omittedCounts,
+        } = result;
 
         markCloudBlockId(scopedBlock.id, scopedBlock.ownerUid);
         setState((prev) => ({
@@ -1222,10 +1176,43 @@ export function useFarmStore() {
           selectedBlockId: scopedBlock.id,
           lastSyncedAt: new Date().toISOString(),
         }));
+
+        const copiedTotal =
+          seededHarvests.length +
+          seededFertilizations.length +
+          seededCashbook.length +
+          seededDiagnostics.length;
+        const omittedTotal =
+          omittedCounts.harvests +
+          omittedCounts.fertilizations +
+          omittedCounts.cashbook +
+          omittedCounts.diagnostics;
+        const photoNote =
+          copiedPhotoCount > 0 || omittedCounts.photos > 0
+            ? ` Foto diagnosis: ${copiedPhotoCount} disalin${
+                omittedCounts.photos > 0 ? `, ${omittedCounts.photos} tidak tersedia/gagal diunggah` : ''
+              }.`
+            : '';
+
+        if (alreadyExisted) {
+          return {
+            kind: 'existing_snapshot' as const,
+            message: `Profil salinan blok "${scopedBlock.block_name}" di cloud sudah diperbarui (riwayat yang sudah ada tidak digandakan).`,
+          };
+        }
+        return {
+          kind: omittedCounts.photos > 0 ? ('partial_snapshot' as const) : ('full_backup' as const),
+          copiedCount: copiedTotal,
+          copiedPhotoCount,
+          omittedCount: omittedTotal,
+          photosOmitted: omittedCounts.photos,
+          message: `Salinan Penuh blok "${scopedBlock.block_name}" selesai: ${copiedTotal} catatan disalin (${seededHarvests.length} panen, ${seededFertilizations.length} pupuk, ${seededCashbook.length} kas, ${seededDiagnostics.length} diagnosis).${photoNote}`,
+        };
       } catch (err) {
         if (activeUidRef.current === capturedUid) {
           setCloudSyncError(resolveCloudSyncError(err, 'manual'));
         }
+        return undefined;
       } finally {
         if (activeUidRef.current === capturedUid) {
           setCloudSyncing(false);
@@ -1239,10 +1226,18 @@ export function useFarmStore() {
     (blockInput: Omit<BlockProfile, 'id' | 'created_at'>) => {
       const newId = makeUniqueId('blk');
       const outboxId = makeUniqueId('ob');
+      const normalizedMonth =
+        typeof blockInput.planting_month === 'number' &&
+        Number.isFinite(blockInput.planting_month) &&
+        blockInput.planting_month >= 1 &&
+        blockInput.planting_month <= 12
+          ? Math.round(blockInput.planting_month)
+          : null;
       const newBlock: BlockProfile = {
         ...blockInput,
         area_ha: Math.min(10000, Math.max(0.01, round2(Number(blockInput.area_ha) || 1))),
         planting_year: Math.min(2100, Math.max(1970, Math.round(Number(blockInput.planting_year) || 2018))),
+        planting_month: normalizedMonth,
         total_palms: Math.min(1000000, Math.max(1, Math.round(Number(blockInput.total_palms) || 136))),
         id: newId,
         ownerUid: user?.emailVerified ? user.uid : undefined,
@@ -1295,11 +1290,21 @@ export function useFarmStore() {
       const existingBlock = snapshotBefore.blocks.find((b) => b.id === blockId);
       if (!existingBlock) return;
 
+      const hasMonthUpdate = Object.prototype.hasOwnProperty.call(updates, 'planting_month');
+      const normalizedMonth = hasMonthUpdate
+        ? typeof updates.planting_month === 'number' &&
+          Number.isFinite(updates.planting_month) &&
+          updates.planting_month >= 1 &&
+          updates.planting_month <= 12
+          ? Math.round(updates.planting_month)
+          : null
+        : existingBlock.planting_month ?? null;
       const updatedBlock: BlockProfile = {
         ...existingBlock,
         ...updates,
         area_ha: Math.min(10000, Math.max(0.01, round2(Number(updates.area_ha) || existingBlock.area_ha))),
         planting_year: Math.min(2100, Math.max(1970, Math.round(Number(updates.planting_year) || existingBlock.planting_year))),
+        planting_month: normalizedMonth,
         total_palms: Math.min(1000000, Math.max(1, Math.round(Number(updates.total_palms) || existingBlock.total_palms))),
       };
       const snapshotWithUpdate: AppPersistedState = {
@@ -3110,11 +3115,21 @@ export function useFarmStore() {
           const ownerUid = resolved.ownerUid ?? targetBlock?.ownerUid ?? capturedUid;
           await saveDiagnosticToFirestore(newReport, ownerUid);
           if (newReport.photo_id) {
-            const localPhoto = await getCompressedPhoto(newReport.photo_id).catch(() => null);
-            if (localPhoto && activeUidRef.current === capturedUid) {
-              await saveFieldPhotoToFirestore(localPhoto, newReport.block_id, ownerUid, {
+            const localPhoto = await getCompressedPhoto(newReport.photo_id);
+            if (!localPhoto) {
+              throw new Error(
+                `Foto lokal (${newReport.photo_id}) tidak ditemukan. Laporan disimpan di antrean agar foto tidak hilang.`
+              );
+            }
+            if (activeUidRef.current === capturedUid) {
+              const uploaded = await saveFieldPhotoToFirestore(localPhoto, newReport.block_id, ownerUid, {
                 skipIfExists: true,
               });
+              if (!uploaded) {
+                throw new Error(
+                  `Foto laporan (${newReport.photo_id}) gagal divalidasi atau diunggah ke cloud. Laporan tetap di antrean.`
+                );
+              }
             }
           }
           if (activeUidRef.current !== capturedUid) return;
@@ -3186,11 +3201,21 @@ export function useFarmStore() {
               if (activeUidRef.current !== capturedUid) return;
               await saveDiagnosticToFirestore(item.report, ownerUid);
               if (item.report.photo_id) {
-                const localPhoto = await getCompressedPhoto(item.report.photo_id).catch(() => null);
-                if (localPhoto && activeUidRef.current === capturedUid) {
-                  await saveFieldPhotoToFirestore(localPhoto, item.report.block_id, ownerUid, {
+                const localPhoto = await getCompressedPhoto(item.report.photo_id);
+                if (!localPhoto) {
+                  throw new Error(
+                    `Foto lokal (${item.report.photo_id}) tidak ditemukan. Laporan tetap di antrean.`
+                  );
+                }
+                if (activeUidRef.current === capturedUid) {
+                  const uploaded = await saveFieldPhotoToFirestore(localPhoto, item.report.block_id, ownerUid, {
                     skipIfExists: true,
                   });
+                  if (!uploaded) {
+                    throw new Error(
+                      `Foto laporan (${item.report.photo_id}) gagal divalidasi/diunggah ke cloud. Laporan tetap di antrean.`
+                    );
+                  }
                 }
               }
               syncedSet.add(item.outboxEntry.id);
@@ -3399,6 +3424,14 @@ export function useFarmStore() {
       const delOutboxId = hasPendingCreate ? null : makeUniqueId('ob');
       const wasOffline = snapshotBefore.isOffline;
 
+      const orphanPhotoId =
+        existing.photo_id &&
+        !snapshotBefore.diagnostics.some(
+          (d) => d.id !== reportId && d.photo_id === existing.photo_id
+        )
+          ? existing.photo_id
+          : null;
+
       setState((prev) => {
         const filteredOutbox = prev.outbox.filter((o) => {
           if (o.status !== 'pending') return true;
@@ -3414,6 +3447,7 @@ export function useFarmStore() {
                 action: 'delete',
                 payload_id: reportId,
                 block_id: existing.block_id,
+                photo_id: orphanPhotoId ?? undefined,
                 summary: `Hapus Field Log: ${existing.condition_title || existing.symptom} (${existing.date})`,
                 created_at: new Date().toISOString(),
                 status: 'pending',
@@ -3428,6 +3462,12 @@ export function useFarmStore() {
         };
       });
 
+      if (orphanPhotoId) {
+        void deleteCompressedPhoto(orphanPhotoId).catch(() => {
+          // Best-effort local cleanup; report deletion proceeds
+        });
+      }
+
       if (delOutboxId && !wasOffline && !isBrowserOffline() && canUseCloud && user) {
         const capturedUid = user.uid;
         void enqueueBlockCloudOp(existing.block_id, async () => {
@@ -3437,6 +3477,11 @@ export function useFarmStore() {
           if (activeUidRef.current !== capturedUid) return;
           if (blockExistsRemote) {
             await deleteDiagnosticFromFirestore(existing.block_id, reportId);
+            if (orphanPhotoId) {
+              await deleteFieldPhotoFromFirestore(existing.block_id, orphanPhotoId).catch(() => {
+                // Photo doc might already be absent remotely
+              });
+            }
           }
           if (activeUidRef.current !== capturedUid) return;
           setCloudSyncError(null);
@@ -3484,6 +3529,34 @@ export function useFarmStore() {
       }
 
       const current = stateRef.current;
+      const incomingPhotoIds = new Set(Object.keys(photosMap));
+      if (mode === 'replace') {
+        const activeUserBlockIds = new Set(
+          current.blocks
+            .filter((b) => !user?.uid || !b.ownerUid || b.ownerUid === user.uid)
+            .map((b) => b.id)
+        );
+        const retainedPhotoIds = new Set<string>(incomingPhotoIds);
+        for (const d of backupData.diagnostics) {
+          if (d.photo_id) retainedPhotoIds.add(d.photo_id);
+        }
+        const photoIdsToDelete = new Set<string>();
+        for (const d of current.diagnostics) {
+          if (
+            d.photo_id &&
+            activeUserBlockIds.has(d.block_id) &&
+            !retainedPhotoIds.has(d.photo_id)
+          ) {
+            photoIdsToDelete.add(d.photo_id);
+          }
+        }
+        for (const oldPhotoId of photoIdsToDelete) {
+          await deleteCompressedPhoto(oldPhotoId).catch(() => {
+            // Best-effort cleanup of replaced account's orphaned photos
+          });
+        }
+      }
+
       const shouldQueueCloud = canUseCloud && Boolean(user);
       const merged = applyRestoredBackupToCollections(
         {

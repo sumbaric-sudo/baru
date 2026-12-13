@@ -465,7 +465,8 @@ export const CoopDuesLedgerSection: React.FC<CoopDuesLedgerSectionProps> = ({
                   type="number"
                   min={0}
                   max={100000000}
-                  step={1000}
+                  step={1}
+                  inputMode="numeric"
                   value={defaultAmountInput}
                   onChange={(e) => setDefaultAmountInput(e.target.value)}
                   placeholder="Contoh: 25000"
@@ -485,6 +486,8 @@ export const CoopDuesLedgerSection: React.FC<CoopDuesLedgerSectionProps> = ({
                   type="number"
                   min={1}
                   max={28}
+                  step={1}
+                  inputMode="numeric"
                   value={dueDayInput}
                   onChange={(e) => setDueDayInput(e.target.value)}
                   placeholder="Contoh: 10"
@@ -941,7 +944,8 @@ export const CoopDuesLedgerSection: React.FC<CoopDuesLedgerSectionProps> = ({
                     type="number"
                     min={100}
                     max={100000000}
-                    step={500}
+                    step={1}
+                    inputMode="numeric"
                     value={editingCell.amountText}
                     onChange={(e) =>
                       setEditingCell((prev) =>

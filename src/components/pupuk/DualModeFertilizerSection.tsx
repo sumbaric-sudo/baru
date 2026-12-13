@@ -37,6 +37,13 @@ import {
   type FertilizerAdvisoryMode,
   type NutrientBalanceVerification,
 } from '../../utils/dualModeFertilizerEngine';
+import {
+  loadBlockEvidenceVerifications,
+  saveBlockEvidenceVerifications,
+  validateEvidenceRecord,
+  type EvidenceVerificationMap,
+  type EvidenceVerificationRecord,
+} from '../../utils/evidenceGate';
 import { parseLocaleNumber } from '../../utils/formHelpers';
 
 interface DualModeFertilizerSectionProps {
@@ -46,7 +53,11 @@ interface DualModeFertilizerSectionProps {
 }
 
 function deriveDefaultsFromBlock(block: BlockProfile, currentYear = new Date().getFullYear()) {
-  const stageDefaults = deriveBlockStageDefaults(block.planting_year, currentYear);
+  const stageDefaults = deriveBlockStageDefaults(
+    block.planting_year,
+    currentYear,
+    block.planting_month
+  );
   const simpleStage: SimpleStageCode = stageDefaults.simpleStage;
   const expertPhase: ExpertPhaseCode = stageDefaults.expertPhase;
 
@@ -80,11 +91,11 @@ function deriveDefaultsFromBlock(block: BlockProfile, currentYear = new Date().g
     else if (block.lab_correction.lsuKPercent > 1.3) lsuKStatus = 'surplus';
   }
 
-  const evidenceIds: string[] = [];
-  if (block.lab_correction?.ssuPh !== undefined) evidenceIds.push('soil_ssu_0_60');
-  if (block.lab_correction?.lsuNPercent !== undefined) evidenceIds.push('leaf_lsu_17');
-  if (block.seed_status === 'certified') evidenceIds.push('seed_cert_doc');
-  if (block.center_lat !== null && block.center_lng !== null) evidenceIds.push('slope_spatial_gis');
+  const dataAvailableIds: string[] = [];
+  if (block.lab_correction?.ssuPh !== undefined) dataAvailableIds.push('soil_ssu_0_60');
+  if (block.lab_correction?.lsuNPercent !== undefined) dataAvailableIds.push('leaf_lsu_17');
+  if (block.seed_status === 'certified') dataAvailableIds.push('seed_cert_doc');
+  if (block.center_lat !== null && block.center_lng !== null) dataAvailableIds.push('slope_spatial_gis');
 
   return {
     simpleStage,
@@ -98,7 +109,7 @@ function deriveDefaultsFromBlock(block: BlockProfile, currentYear = new Date().g
     sph,
     lsuNStatus,
     lsuKStatus,
-    evidenceIds,
+    dataAvailableIds,
     lsuProActive:
       block.lab_correction?.lsuNPercent !== undefined ||
       block.lab_correction?.lsuKPercent !== undefined,
@@ -166,7 +177,17 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
     useState<CompoundFormulaOption>('STANDARD_PPKS');
   const [expertAreaHa, setExpertAreaHa] = useState<string>(String(block.area_ha));
   const [expertSph, setExpertSph] = useState<string>(String(initial.sph));
-  const [evidenceChecklist, setEvidenceChecklist] = useState<string[]>(initial.evidenceIds);
+  const [evidenceVerifications, setEvidenceVerifications] = useState<EvidenceVerificationMap>(() =>
+    loadBlockEvidenceVerifications(block.id)
+  );
+  const [editingEvidenceId, setEditingEvidenceId] = useState<string | null>(null);
+  const [evidenceDraft, setEvidenceDraft] = useState<EvidenceVerificationRecord>({
+    docRef: '',
+    testDate: '',
+    issuer: '',
+    verifier: '',
+  });
+  const [evidenceFormError, setEvidenceFormError] = useState('');
   const [showSpatialGovernance, setShowSpatialGovernance] = useState(false);
 
   // Auto-reset NPK 13.8.27.4 + 0.5% B if user switches back to TBM stages
@@ -208,7 +229,9 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
     setExpertPhosphateSource('RP');
     setExpertAreaHa(String(block.area_ha));
     setExpertSph(String(d.sph));
-    setEvidenceChecklist(d.evidenceIds);
+    setEvidenceVerifications(loadBlockEvidenceVerifications(block.id));
+    setEditingEvidenceId(null);
+    setEvidenceFormError('');
   };
 
   useEffect(() => {
@@ -250,10 +273,49 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
     setExpertPhosphateSource('TSP');
   };
 
-  const toggleEvidenceItem = (id: string) => {
-    setEvidenceChecklist((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const openEvidenceEditor = (id: string) => {
+    const existing = evidenceVerifications[id];
+    setEditingEvidenceId(id);
+    setEvidenceDraft({
+      docRef: existing?.docRef ?? '',
+      testDate: existing?.testDate ?? '',
+      issuer: existing?.issuer ?? '',
+      verifier: existing?.verifier ?? '',
+    });
+    setEvidenceFormError('');
+  };
+
+  const handleSaveEvidenceRecord = (id: string) => {
+    const check = validateEvidenceRecord(evidenceDraft);
+    if (!check.complete) {
+      setEvidenceFormError(`Lengkapi: ${check.missingFields.join(', ')}.`);
+      return;
+    }
+    const next: EvidenceVerificationMap = {
+      ...evidenceVerifications,
+      [id]: {
+        docRef: evidenceDraft.docRef.trim(),
+        testDate: evidenceDraft.testDate.trim(),
+        issuer: evidenceDraft.issuer.trim(),
+        verifier: evidenceDraft.verifier.trim(),
+        updatedAt: new Date().toISOString(),
+      },
+    };
+    setEvidenceVerifications(next);
+    saveBlockEvidenceVerifications(block.id, next);
+    setEditingEvidenceId(null);
+    setEvidenceFormError('');
+  };
+
+  const handleClearEvidenceRecord = (id: string) => {
+    const next: EvidenceVerificationMap = { ...evidenceVerifications };
+    delete next[id];
+    setEvidenceVerifications(next);
+    saveBlockEvidenceVerifications(block.id, next);
+    if (editingEvidenceId === id) {
+      setEditingEvidenceId(null);
+      setEvidenceFormError('');
+    }
   };
 
   const routingInfo = useMemo(
@@ -316,7 +378,9 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
         compoundFormula: expertCompoundFormula,
         areaHa: Number.isFinite(parsedExpertArea) && parsedExpertArea > 0 ? parsedExpertArea : 1,
         sph: Number.isFinite(parsedExpertSph) && parsedExpertSph > 0 ? Math.round(parsedExpertSph) : 136,
-        evidenceChecklistIds: evidenceChecklist,
+        evidenceChecklistIds: [],
+        evidenceDataAvailableIds: initial.dataAvailableIds,
+        evidenceVerifications,
         pilotBlockCode: pilotCode || null,
       }),
     [
@@ -337,7 +401,8 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
       expertCompoundFormula,
       parsedExpertArea,
       parsedExpertSph,
-      evidenceChecklist,
+      initial.dataAvailableIds,
+      evidenceVerifications,
       pilotCode,
     ]
   );
@@ -905,7 +970,7 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="exp-slope-pct" className="block text-xs font-bold text-slate-700 mb-1">
-                  Lereng (%)
+                  Lereng (°)
                 </label>
                 <input
                   id="exp-slope-pct"
@@ -917,6 +982,9 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                   onChange={(e) => setExpertSlopePct(e.target.value)}
                   className="w-full min-h-[48px] px-2.5 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-bold tabular-nums"
                 />
+                <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                  Dalam derajat (°), selaras batas &lt;8°, 8–15°, &gt;15°.
+                </p>
               </div>
               <div>
                 <label htmlFor="exp-seed" className="block text-xs font-bold text-slate-700 mb-1">
@@ -929,14 +997,14 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                   className="w-full min-h-[48px] px-2 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-xs font-bold"
                 >
                   <option value="certified">Sertifikat (1,00)</option>
-                  <option value="non_certified">Non-Sertif (0,90)</option>
+                  <option value="non_certified">Non-Sertif (0,75)</option>
                 </select>
               </div>
             </div>
 
             <div>
               <label htmlFor="exp-variety" className="block text-xs font-bold text-slate-700 mb-1">
-                Varietas Unggul
+                Varietas Unggul <span className="font-normal text-slate-500">(konteks)</span>
               </label>
               <select
                 id="exp-variety"
@@ -957,6 +1025,9 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                 <option value="BL1 (Lonsum)">BL1 (Lonsum)</option>
                 <option value="BL7 (Lonsum)">BL7 (Lonsum)</option>
               </select>
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                Referensi konteks blok; tidak mengubah faktor pengali dosis.
+              </p>
             </div>
 
             <div>
@@ -1040,7 +1111,7 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
 
             <div>
               <label htmlFor="exp-target-tbs" className="block text-xs font-bold text-slate-700 mb-1">
-                Target TBS (t/ha/thn, opsional)
+                Target TBS (t/ha/thn) <span className="font-normal text-slate-500">(acuan)</span>
               </label>
               <input
                 id="exp-target-tbs"
@@ -1052,6 +1123,9 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                 onChange={(e) => setExpertTargetTbs(e.target.value)}
                 className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] text-sm font-semibold tabular-nums"
               />
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                Target referensi evaluasi hasil; tidak otomatis mengubah dosis pupuk.
+              </p>
             </div>
           </div>
 
@@ -1153,42 +1227,195 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                   Evidence-Gated Chemical Lock: {expertPlan.gateTier} ({expertPlan.evidenceScore}%)
                 </div>
               </div>
-              <div className="text-xs font-bold tabular-nums">
-                Skor Bukti Lapangan &amp; Lab: {expertPlan.evidenceScore}/100%
+              <div className="text-xs font-bold tabular-nums flex flex-wrap gap-x-3 gap-y-1">
+                <span>
+                  Data Tersedia:{' '}
+                  <strong>{expertPlan.evidenceBreakdown?.dataAvailableScore ?? 0}%</strong>
+                </span>
+                <span>
+                  Bukti Terverifikasi: <strong>{expertPlan.evidenceScore}/100%</strong>
+                </span>
               </div>
             </div>
 
             <p className="text-xs font-semibold">{expertPlan.gateSummary}</p>
+            <p className="text-[11px] font-medium opacity-90">
+              Data yang terisi pada profil blok tidak otomatis membuka kunci dosis. Setiap bukti wajib memiliki Nomor/Referensi Dokumen, Tanggal Uji, Lab/Penerbit, dan Nama Pemeriksa. Tersimpan lokal pada perangkat ini.
+            </p>
 
             {expertPlan.hypothesisLabel && (
               <div className="text-xs font-extrabold underline">{expertPlan.hypothesisLabel}</div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 pt-1">
               {EXPERT_EVIDENCE_ITEMS.map((item) => {
-                const checked = evidenceChecklist.includes(item.id);
+                const status = expertPlan.evidenceBreakdown?.itemStatuses[item.id] ?? 'missing';
+                const rec = evidenceVerifications[item.id];
+                const isEditing = editingEvidenceId === item.id;
+                const statusLabel =
+                  status === 'verified'
+                    ? 'Terverifikasi'
+                    : status === 'data_only'
+                    ? 'Data Ada · Perlu Bukti'
+                    : 'Belum Ada Data';
+                const statusTone =
+                  status === 'verified'
+                    ? 'bg-emerald-50 text-[#1B4332] border-[#2D6A4F]/40'
+                    : status === 'data_only'
+                    ? 'bg-amber-50 text-[#7A5512] border-[#B58328]/40'
+                    : 'bg-slate-100 text-slate-600 border-slate-300';
+
                 return (
-                  <label
+                  <div
                     key={item.id}
-                    className="min-h-[44px] p-2.5 rounded-lg bg-white border border-slate-300 text-[#0F172A] text-xs font-semibold flex items-start gap-2 cursor-pointer"
+                    className="p-3 rounded-lg bg-white border border-slate-300 text-[#0F172A] text-xs space-y-2"
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleEvidenceItem(item.id)}
-                      className="w-4 h-4 mt-0.5 accent-[#1B4332] shrink-0"
-                    />
-                    <span>
-                      {item.label} <strong className="tabular-nums">(+{item.weight}%)</strong>
-                    </span>
-                  </label>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="font-bold leading-snug">
+                          {item.label} <span className="tabular-nums text-slate-500">(+{item.weight}%)</span>
+                        </div>
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded border text-[10px] font-bold ${statusTone}`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          isEditing ? setEditingEvidenceId(null) : openEvidenceEditor(item.id)
+                        }
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold text-[#1B4332] shrink-0"
+                      >
+                        {isEditing ? 'Tutup' : rec ? 'Ubah Bukti' : 'Lengkapi Bukti'}
+                      </button>
+                    </div>
+
+                    {status === 'verified' && rec && !isEditing && (
+                      <div className="text-[11px] text-slate-600 bg-slate-50 rounded-md px-2.5 py-1.5 space-y-0.5 tabular-nums">
+                        <div>
+                          Ref: <strong>{rec.docRef}</strong> · Tgl: <strong>{rec.testDate}</strong>
+                        </div>
+                        <div>
+                          Penerbit: {rec.issuer} · Pemeriksa: {rec.verifier}
+                        </div>
+                      </div>
+                    )}
+
+                    {isEditing && (
+                      <div className="pt-2 border-t border-slate-200 space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label
+                              htmlFor={`ev-ref-${item.id}`}
+                              className="block text-[11px] font-bold text-slate-700 mb-0.5"
+                            >
+                              No. / Ref. Dokumen
+                            </label>
+                            <input
+                              id={`ev-ref-${item.id}`}
+                              type="text"
+                              maxLength={120}
+                              value={evidenceDraft.docRef}
+                              onChange={(e) =>
+                                setEvidenceDraft((prev) => ({ ...prev, docRef: e.target.value }))
+                              }
+                              placeholder="Contoh: LAB-LSU-2026-014"
+                              className="w-full min-h-[38px] px-2.5 rounded-lg border border-slate-300 text-xs font-medium"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`ev-date-${item.id}`}
+                              className="block text-[11px] font-bold text-slate-700 mb-0.5"
+                            >
+                              Tanggal Uji / Verifikasi
+                            </label>
+                            <input
+                              id={`ev-date-${item.id}`}
+                              type="date"
+                              value={evidenceDraft.testDate}
+                              onChange={(e) =>
+                                setEvidenceDraft((prev) => ({ ...prev, testDate: e.target.value }))
+                              }
+                              className="w-full min-h-[38px] px-2.5 rounded-lg border border-slate-300 text-xs font-medium tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`ev-issuer-${item.id}`}
+                              className="block text-[11px] font-bold text-slate-700 mb-0.5"
+                            >
+                              Lab / Penerbit Dokumen
+                            </label>
+                            <input
+                              id={`ev-issuer-${item.id}`}
+                              type="text"
+                              maxLength={120}
+                              value={evidenceDraft.issuer}
+                              onChange={(e) =>
+                                setEvidenceDraft((prev) => ({ ...prev, issuer: e.target.value }))
+                              }
+                              placeholder="Contoh: Lab PPKS Medan"
+                              className="w-full min-h-[38px] px-2.5 rounded-lg border border-slate-300 text-xs font-medium"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`ev-verifier-${item.id}`}
+                              className="block text-[11px] font-bold text-slate-700 mb-0.5"
+                            >
+                              Nama Pemeriksa
+                            </label>
+                            <input
+                              id={`ev-verifier-${item.id}`}
+                              type="text"
+                              maxLength={120}
+                              value={evidenceDraft.verifier}
+                              onChange={(e) =>
+                                setEvidenceDraft((prev) => ({ ...prev, verifier: e.target.value }))
+                              }
+                              placeholder="Contoh: Ir. Budi Santoso"
+                              className="w-full min-h-[38px] px-2.5 rounded-lg border border-slate-300 text-xs font-medium"
+                            />
+                          </div>
+                        </div>
+
+                        {evidenceFormError && (
+                          <div role="alert" className="text-[11px] font-semibold text-[#9B2226]">
+                            {evidenceFormError}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {rec && (
+                            <button
+                              type="button"
+                              onClick={() => handleClearEvidenceRecord(item.id)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#9B2226]/40 text-[#9B2226] hover:bg-[#FDECEC] text-[11px] font-bold"
+                            >
+                              Hapus Bukti
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEvidenceRecord(item.id)}
+                            className="min-h-[34px] px-3 py-1 rounded-lg bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-[11px] font-bold"
+                          >
+                            Simpan Bukti
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
 
             {expertPlan.unverifiedItems.length > 0 && (
               <div className="pt-2.5 border-t border-black/10 text-xs space-y-1">
-                <div className="font-bold">Daftar Data yang Belum Terverifikasi:</div>
+                <div className="font-bold">Daftar Bukti Dokumen yang Belum Terverifikasi:</div>
                 <ul className="list-disc list-inside opacity-90">
                   {expertPlan.unverifiedItems.map((u) => (
                     <li key={u}>{u}</li>
@@ -1350,8 +1577,7 @@ export const DualModeFertilizerSection: React.FC<DualModeFertilizerSectionProps>
                     colSpan={expertPlan.frequency.splitsPerYear === 3 ? 3 : 2}
                     className="px-3 py-3 text-right text-xs text-slate-600"
                   >
-                    ROUNDUP(({expertPlan.grandTotalKgPerPalm} × {expertPlan.areaHa} ha ×{' '}
-                    {expertPlan.sph}) / 50)
+                    Total sak per produk (Borat 25 kg/sak, lainnya 50 kg/sak)
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums">
                     {expertPlan.grandTotalKgBlock.toLocaleString('id-ID')} kg

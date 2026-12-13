@@ -1,5 +1,11 @@
 import type { LandClass } from '../types/agronomy';
 
+/**
+ * Shared calibration factor for non-certified planting material across all recommendation engines.
+ * Standardized to 0.75 to match PRD, block form label, and Excel export.
+ */
+export const NON_CERTIFIED_SEED_FACTOR = 0.75;
+
 export type SimpleStageCode = 'LUBANG_TANAM' | 'TBM_1' | 'TBM_2' | 'TBM_3' | 'TM_3_4' | 'TM_5_8' | 'TM_9_15' | 'TM_16_20' | 'TM_GT_20';
 export type SimpleSoilKind = 'mineral' | 'gambut';
 export type SimpleTopographyKind = 'datar' | 'bukit_teras_pasir';

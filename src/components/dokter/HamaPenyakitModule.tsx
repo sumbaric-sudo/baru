@@ -156,10 +156,56 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
   };
 
   const handleAttachPhotoGps = () => {
-    const lat = block.center_lat ?? 0.4612;
-    const lng = block.center_lng ?? 100.8145;
-    setHasGpsPhoto(true);
-    setPhotoCoords(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+    if (!activeOptId) return;
+    const targetOptId = activeOptId;
+    setPhotoErrorByOpt((prev) => ({ ...prev, [targetOptId]: '' }));
+
+    if (
+      typeof block.center_lat === 'number' &&
+      Number.isFinite(block.center_lat) &&
+      typeof block.center_lng === 'number' &&
+      Number.isFinite(block.center_lng)
+    ) {
+      setHasGpsPhoto(true);
+      setPhotoCoords(`${block.center_lat.toFixed(5)}, ${block.center_lng.toFixed(5)}`);
+      setSavedMsgByOpt((prev) => ({
+        ...prev,
+        [targetOptId]: 'Koordinat menggunakan titik pusat blok kebun yang tersimpan.',
+      }));
+      return;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setHasGpsPhoto(false);
+      setPhotoCoords('');
+      setPhotoErrorByOpt((prev) => ({
+        ...prev,
+        [targetOptId]:
+          'Koordinat blok belum diisi dan GPS perangkat tidak tersedia. Isi koordinat pusat blok terlebih dahulu di profil blok.',
+      }));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setHasGpsPhoto(true);
+        setPhotoCoords(`${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+        setSavedMsgByOpt((prev) => ({
+          ...prev,
+          [targetOptId]: 'Koordinat GPS perangkat berhasil dilampirkan.',
+        }));
+      },
+      () => {
+        setHasGpsPhoto(false);
+        setPhotoCoords('');
+        setPhotoErrorByOpt((prev) => ({
+          ...prev,
+          [targetOptId]:
+            'Gagal mengambil GPS perangkat (izin ditolak atau sinyal lemah). Isi koordinat pusat blok secara manual atau aktifkan izin lokasi.',
+        }));
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
   };
 
   const handleSelectPhotoFile = (file: File | null) => {
@@ -219,7 +265,7 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
     setNotesByOpt((prev) => ({ ...prev, [activeOptId]: value }));
   };
 
-  const handleSaveToFieldLog = (meta?: HamaChemicalFieldLogMeta) => {
+  const handleSaveToFieldLog = async (meta?: HamaChemicalFieldLogMeta) => {
     if (!activeOptId) return;
     const evalResult = evaluateOptScreening(activeOptId, activeCheckedIndices, effectiveMode);
     const base = mapOptToReportBase(activeOptId);
@@ -229,22 +275,30 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
     const uploadedDoc = uploadedPhotoByOpt[activeOptId];
     const currentNotes = notesByOpt[activeOptId] ?? '';
 
+    let persistedPhotoId: string | undefined;
+    let photoSaveWarning = '';
     if (uploadedDoc) {
       const targetOptId = activeOptId;
-      void saveCompressedPhoto({
-        id: uploadedDoc.id,
-        dataUrl: uploadedDoc.dataUrl,
-        mimeType: uploadedDoc.mimeType,
-        sizeBytes: uploadedDoc.sizeBytes,
-        originalName: uploadedDoc.name,
-        createdAt: new Date().toISOString(),
-      }).catch(() => {
+      try {
+        await saveCompressedPhoto({
+          id: uploadedDoc.id,
+          dataUrl: uploadedDoc.dataUrl,
+          mimeType: uploadedDoc.mimeType,
+          sizeBytes: uploadedDoc.sizeBytes,
+          originalName: uploadedDoc.name,
+          createdAt: new Date().toISOString(),
+        });
+        persistedPhotoId = uploadedDoc.id;
+      } catch (err) {
+        photoSaveWarning =
+          err instanceof Error
+            ? `Foto gagal disimpan ke perangkat (${err.message}). Laporan disimpan tanpa lampiran foto agar tidak rusak.`
+            : 'Foto gagal disimpan ke memori lokal perangkat (penuh/diblokir). Laporan disimpan tanpa lampiran foto agar tidak rusak.';
         setPhotoErrorByOpt((prev) => ({
           ...prev,
-          [targetOptId]:
-            'Foto gagal disimpan ke memori lokal perangkat (penuh/diblokir), namun laporan OPT tetap tersimpan.',
+          [targetOptId]: photoSaveWarning,
         }));
-      });
+      }
     }
 
     const summaryParts: string[] = [`${evalResult.status}: ${evalResult.item.mainAction}`];
@@ -268,9 +322,9 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
       zone: base.zone,
       symptom: base.symptom,
       spread_pattern: 'clustered',
-      has_gps_photo: hasGpsPhoto || Boolean(uploadedDoc) || Boolean(effectiveCoords),
+      has_gps_photo: Boolean(persistedPhotoId) || Boolean(effectiveCoords) || hasGpsPhoto,
       photo_coords: effectiveCoords,
-      photo_id: uploadedDoc?.id,
+      photo_id: persistedPhotoId,
       has_fertilizer_history_12m: hasFertHistory12m,
       differential_checks_verified: activeCheckedIndices.map(
         (idx) => `opt_${activeOptId}_${idx}`

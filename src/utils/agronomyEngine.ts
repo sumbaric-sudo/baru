@@ -15,6 +15,7 @@ import type {
   SoilType,
   Topography,
 } from '../types/agronomy';
+import { NON_CERTIFIED_SEED_FACTOR } from '../data/fertilizerKnowledge';
 
 export const FERTILIZER_LABELS: Record<FertilizerType, string> = {
   UREA: 'Urea (46% N)',
@@ -70,6 +71,7 @@ export function classifyLand(soilType: SoilType, topography: Topography): LandCl
 export interface DerivedBlockStageDefaults {
   rawAgeYears: number;
   ageYears: number;
+  ageMonths: number | null;
   isCurrentYearPlanting: boolean;
   isFuturePlanting: boolean;
   ageGroup: AgeGroupCode;
@@ -94,52 +96,87 @@ export interface DerivedBlockStageDefaults {
     | 'TM_TUA';
 }
 
+function normalizePlantingMonth(month?: number | null): number | null {
+  if (typeof month !== 'number' || !Number.isFinite(month)) return null;
+  const rounded = Math.round(month);
+  return rounded >= 1 && rounded <= 12 ? rounded : null;
+}
+
 export function deriveBlockStageDefaults(
   plantingYear: number,
-  currentYear: number = new Date().getFullYear()
+  currentYear: number = new Date().getFullYear(),
+  plantingMonth?: number | null,
+  currentMonth: number = new Date().getMonth() + 1
 ): DerivedBlockStageDefaults {
   const safePlantingYear = Number.isFinite(plantingYear) ? Math.round(plantingYear) : currentYear;
-  const rawAgeYears = currentYear - safePlantingYear;
-  const isFuturePlanting = rawAgeYears < 0;
-  const isCurrentYearPlanting = rawAgeYears === 0;
-  const ageYears = Math.max(0, rawAgeYears);
-  const ageMeta = getAgeGroup(safePlantingYear, currentYear);
+  const safePlantingMonth = normalizePlantingMonth(plantingMonth);
+  const safeCurrentMonth = Math.min(12, Math.max(1, Math.round(currentMonth) || 1));
 
-  const simpleStage: DerivedBlockStageDefaults['simpleStage'] = isFuturePlanting
-    ? 'LUBANG_TANAM'
-    : ageYears <= 1
-    ? 'TBM_1'
-    : ageYears === 2
-    ? 'TBM_2'
-    : ageYears === 3
-    ? 'TBM_3'
-    : ageYears <= 4
-    ? 'TM_3_4'
-    : ageYears <= 8
-    ? 'TM_5_8'
-    : ageYears <= 15
-    ? 'TM_9_15'
-    : ageYears <= 20
-    ? 'TM_16_20'
-    : 'TM_GT_20';
+  const ageMonths =
+    safePlantingMonth !== null
+      ? (currentYear - safePlantingYear) * 12 + (safeCurrentMonth - safePlantingMonth)
+      : null;
 
-  const expertPhase: DerivedBlockStageDefaults['expertPhase'] = isFuturePlanting
-    ? 'TBM_0'
-    : ageYears <= 1
-    ? 'TBM_1'
-    : ageYears === 2
-    ? 'TBM_2'
-    : ageYears === 3
-    ? 'TBM_3'
-    : ageYears <= 7
-    ? 'TM_MUDA'
-    : ageYears <= 14
-    ? 'TM_DEWASA'
-    : 'TM_TUA';
+  const rawAgeYears = ageMonths !== null ? ageMonths / 12 : currentYear - safePlantingYear;
+  const isFuturePlanting = ageMonths !== null ? ageMonths < 0 : rawAgeYears < 0;
+  const isCurrentYearPlanting =
+    ageMonths !== null ? ageMonths >= 0 && ageMonths < 12 : currentYear - safePlantingYear === 0;
+  const ageYears = Math.max(0, Math.floor(rawAgeYears));
+  const ageMeta = getAgeGroup(safePlantingYear, currentYear, safePlantingMonth, safeCurrentMonth);
+
+  let simpleStage: DerivedBlockStageDefaults['simpleStage'];
+  let expertPhase: DerivedBlockStageDefaults['expertPhase'];
+
+  if (isFuturePlanting) {
+    simpleStage = 'LUBANG_TANAM';
+    expertPhase = 'TBM_0';
+  } else if (ageMonths !== null && ageMonths <= 36) {
+    if (ageMonths <= 12) {
+      simpleStage = 'TBM_1';
+      expertPhase = 'TBM_1';
+    } else if (ageMonths <= 24) {
+      simpleStage = 'TBM_2';
+      expertPhase = 'TBM_2';
+    } else {
+      simpleStage = 'TBM_3';
+      expertPhase = 'TBM_3';
+    }
+  } else {
+    simpleStage =
+      ageYears <= 1
+        ? 'TBM_1'
+        : ageYears === 2
+        ? 'TBM_2'
+        : ageYears === 3
+        ? 'TBM_3'
+        : ageYears <= 4
+        ? 'TM_3_4'
+        : ageYears <= 8
+        ? 'TM_5_8'
+        : ageYears <= 15
+        ? 'TM_9_15'
+        : ageYears <= 20
+        ? 'TM_16_20'
+        : 'TM_GT_20';
+
+    expertPhase =
+      ageYears <= 1
+        ? 'TBM_1'
+        : ageYears === 2
+        ? 'TBM_2'
+        : ageYears === 3
+        ? 'TBM_3'
+        : ageYears <= 7
+        ? 'TM_MUDA'
+        : ageYears <= 14
+        ? 'TM_DEWASA'
+        : 'TM_TUA';
+  }
 
   return {
     rawAgeYears,
     ageYears,
+    ageMonths,
     isCurrentYearPlanting,
     isFuturePlanting,
     ageGroup: ageMeta.ageGroup,
@@ -151,7 +188,9 @@ export function deriveBlockStageDefaults(
 
 export function getAgeGroup(
   plantingYear: number,
-  currentYear: number = new Date().getFullYear()
+  currentYear: number = new Date().getFullYear(),
+  plantingMonth?: number | null,
+  currentMonth: number = new Date().getMonth() + 1
 ): {
   ageYears: number;
   ageGroup: AgeGroupCode;
@@ -159,7 +198,45 @@ export function getAgeGroup(
   doseMultiplier: number;
   yieldMultiplier: number;
 } {
-  const ageYears = Math.max(0, currentYear - plantingYear);
+  const safePlantingMonth = normalizePlantingMonth(plantingMonth);
+  const safeCurrentMonth = Math.min(12, Math.max(1, Math.round(currentMonth) || 1));
+  const ageMonths =
+    safePlantingMonth !== null
+      ? (currentYear - plantingYear) * 12 + (safeCurrentMonth - safePlantingMonth)
+      : null;
+
+  if (ageMonths !== null && ageMonths <= 36) {
+    const clampedMonths = Math.max(0, ageMonths);
+    const exactAgeYears = Math.max(0, Math.floor(clampedMonths / 12));
+    if (ageMonths <= 12) {
+      return {
+        ageYears: exactAgeYears,
+        ageGroup: 'TBM_1',
+        ageLabel: `TBM 1 (${clampedMonths} bln)`,
+        doseMultiplier: 0.35,
+        yieldMultiplier: 0,
+      };
+    }
+    if (ageMonths <= 24) {
+      return {
+        ageYears: exactAgeYears,
+        ageGroup: 'TBM_2',
+        ageLabel: `TBM 2 (${clampedMonths} bln)`,
+        doseMultiplier: 0.5,
+        yieldMultiplier: 0,
+      };
+    }
+    return {
+      ageYears: exactAgeYears,
+      ageGroup: 'TBM_3',
+      ageLabel: `TBM 3 (${clampedMonths} bln)`,
+      doseMultiplier: 0.68,
+      yieldMultiplier: 0.35,
+    };
+  }
+
+  const ageYears =
+    ageMonths !== null ? Math.max(0, Math.floor(ageMonths / 12)) : Math.max(0, currentYear - plantingYear);
   if (ageYears <= 1) {
     return {
       ageYears,
@@ -317,6 +394,7 @@ export function calculateSmartPmhPlan(
     BlockProfile,
     | 'area_ha'
     | 'planting_year'
+    | 'planting_month'
     | 'total_palms'
     | 'soil_type'
     | 'topography'
@@ -325,20 +403,23 @@ export function calculateSmartPmhPlan(
   > & { id?: string },
   options: {
     currentYear?: number;
+    currentMonth?: number;
     applyLabCorrection?: boolean;
     harvests?: HarvestLog[];
     actualYieldTonHaYr?: number;
   } = {}
 ): SmartPmhPlan {
   const currentYear = options.currentYear ?? new Date().getFullYear();
+  const currentMonth = options.currentMonth ?? new Date().getMonth() + 1;
   const applyLab = options.applyLabCorrection ?? false;
 
   const landClass = classifyLand(block.soil_type, block.topography);
   const sph = block.area_ha > 0 ? Math.round(block.total_palms / block.area_ha) : 0;
-  const ageMeta = getAgeGroup(block.planting_year, currentYear);
+  const ageMeta = getAgeGroup(block.planting_year, currentYear, block.planting_month, currentMonth);
   const base = TM_PRIMA_BASE_MATRIX[landClass];
 
-  const seedCalibration: number = block.seed_status === 'non_certified' ? 0.75 : 1.0;
+  const seedCalibration: number =
+    block.seed_status === 'non_certified' ? NON_CERTIFIED_SEED_FACTOR : 1.0;
   const isHypotheticalBlanket = block.seed_status === 'non_certified';
 
   const splitsPerYear: 2 | 3 =

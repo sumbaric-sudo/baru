@@ -201,6 +201,10 @@
         "planting_year": {
           "type": "number"
         },
+        "planting_month": {
+          "type": "number",
+          "description": "Optional planting month (1-12) for exact TBM age calculation in months."
+        },
         "total_palms": {
           "type": "number"
         },

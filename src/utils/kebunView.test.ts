@@ -23,7 +23,7 @@ const SAMPLE_BLOCK: BlockProfile = {
   created_at: '2026-01-01',
 };
 
-test('KebunPupukView in Farmer mode renames tab to "Konversi Pupuk" and hides Smart PMH matrix', () => {
+test('KebunPupukView in Farmer mode renames tab to "Konversi Pupuk" and hides Dosis Presisi matrix', () => {
   for (const farmerMode of ['sederhana', 'profesional'] as const) {
     const html = renderToStaticMarkup(
       React.createElement(KebunPupukView, {
@@ -43,14 +43,14 @@ test('KebunPupukView in Farmer mode renames tab to "Konversi Pupuk" and hides Sm
       `Expected Konversi Pupuk tab label in Farmer (${farmerMode}) mode`
     );
     assert.equal(
-      html.includes('Matriks PMH &amp; Konversi Kios'),
+      html.includes('Matriks Dosis Presisi &amp; Konversi Kios'),
       false,
-      `Did not expect Matriks PMH & Konversi Kios tab in Farmer (${farmerMode}) mode`
+      `Did not expect Matriks Dosis Presisi & Konversi Kios tab in Farmer (${farmerMode}) mode`
     );
     assert.equal(
-      html.includes('Matriks Dosis Rekomendasi Smart PMH'),
+      html.includes('Matriks Rekomendasi Dosis Presisi'),
       false,
-      `Did not expect Smart PMH dose matrix section in Farmer (${farmerMode}) mode`
+      `Did not expect Dosis Presisi dose matrix section in Farmer (${farmerMode}) mode`
     );
     assert.ok(
       html.includes('Kalkulator Konversi Pupuk Kios'),
@@ -59,7 +59,7 @@ test('KebunPupukView in Farmer mode renames tab to "Konversi Pupuk" and hides Sm
   }
 });
 
-test('KebunPupukView in Researcher mode keeps "Matriks PMH & Konversi Kios" and Smart PMH matrix', () => {
+test('KebunPupukView in Researcher mode keeps "Matriks Dosis Presisi & Konversi Kios" and Dosis Presisi matrix', () => {
   const html = renderToStaticMarkup(
     React.createElement(KebunPupukView, {
       block: SAMPLE_BLOCK,
@@ -73,7 +73,7 @@ test('KebunPupukView in Researcher mode keeps "Matriks PMH & Konversi Kios" and 
     })
   );
 
-  assert.ok(html.includes('>Matriks PMH &amp; Konversi Kios</button>'));
-  assert.ok(html.includes('Matriks Dosis Rekomendasi Smart PMH'));
+  assert.ok(html.includes('>Matriks Dosis Presisi &amp; Konversi Kios</button>'));
+  assert.ok(html.includes('Matriks Rekomendasi Dosis Presisi'));
   assert.ok(html.includes('Kalkulator Konversi Pupuk Kios'));
 });

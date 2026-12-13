@@ -104,8 +104,10 @@ export function createApiApp(): Express {
       weatherRateTracker.set(clientIp, { count: 1, windowStart: now });
     }
 
-    const latRaw = typeof req.query.lat === 'string' ? Number(req.query.lat) : NaN;
-    const lngRaw = typeof req.query.lng === 'string' ? Number(req.query.lng) : NaN;
+    const latParam = typeof req.query.lat === 'string' ? req.query.lat.trim() : '';
+    const lngParam = typeof req.query.lng === 'string' ? req.query.lng.trim() : '';
+    const latRaw = latParam.length > 0 ? Number(latParam) : NaN;
+    const lngRaw = lngParam.length > 0 ? Number(lngParam) : NaN;
 
     if (
       !Number.isFinite(latRaw) ||

@@ -28,7 +28,7 @@ export default defineConfig(() => {
           name: 'Buku Pakar Sawit',
           short_name: 'PakarSawit',
           description:
-            'Palm Oil Decision Support & Farm Management System (DSS-FMS) berbasis agronomi bukti, rekomendasi pupuk Smart PMH, diagnostik Dokter Sawit, dan buku kas terstruktur.',
+            'Palm Oil Decision Support & Farm Management System (DSS-FMS) berbasis agronomi bukti, rekomendasi pupuk Dosis Presisi, diagnostik Dokter Sawit, dan buku kas terstruktur.',
           theme_color: '#1B4332',
           background_color: '#F8FAFC',
           display: 'standalone',

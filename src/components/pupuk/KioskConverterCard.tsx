@@ -533,7 +533,7 @@ export const KioskConverterCard: React.FC<KioskConverterCardProps> = ({
                 {npkResult.npkKg} kg {npkResult.formulaLabel} ({npkResult.npkSacks} sak)
               </div>
               <p className="text-xs text-slate-700 leading-relaxed">
-                Unsur pembatas terkecil: <strong>{npkResult.limitingNutrient}</strong>. Dosis NPK dikunci agar tidak ada hara yang melampaui target Smart PMH.
+                Unsur pembatas terkecil: <strong>{npkResult.limitingNutrient}</strong>. Dosis NPK dikunci agar tidak ada hara yang melampaui target Dosis Presisi.
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs tabular-nums">
                 <div className="bg-white rounded-lg p-2 border border-slate-200">

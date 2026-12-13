@@ -76,10 +76,15 @@ const SOIL_LABELS: Record<SoilType, string> = {
 };
 
 const TOPO_LABELS: Record<Topography, string> = {
-  flat: 'Datar (<8%)',
-  undulating: 'Bergelombang (8–15%)',
-  hilly: 'Berbukit (>15%)',
+  flat: 'Datar (<8°)',
+  undulating: 'Bergelombang (8–15°)',
+  hilly: 'Berbukit (>15°)',
 };
+
+const MONTH_SHORT_ID = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+];
 
 export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
   block,
@@ -659,7 +664,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
       {/* Header & Add Block / Fertilization Buttons */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#0F172A]">Kebun &amp; Smart PMH Pupuk</h1>
+          <h1 className="text-2xl font-extrabold text-[#0F172A]">Kebun &amp; Dosis Presisi Pupuk</h1>
           <p className="text-sm text-slate-600 mt-0.5">
             Klasifikasi kesesuaian lahan otomatis, rekomendasi dosis terkalibrasi, dan konversi kios
           </p>
@@ -732,7 +737,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
             </div>
             <div className="h-10 w-px bg-slate-200 shrink-0" />
             <div className="text-left md:text-right">
-              <div className="text-xs font-semibold text-slate-600">Target Hasil PMH</div>
+              <div className="text-xs font-semibold text-slate-600">Target Hasil Dosis Presisi</div>
               <div className="text-xl sm:text-2xl font-extrabold text-[#2D6A4F] tabular-nums whitespace-nowrap">
                 {plan.targetYieldTonHaYr.toFixed(1)}{' '}
                 <span className="text-sm font-bold">t/ha/thn</span>
@@ -755,7 +760,10 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
           <div>
             <div className="text-xs text-slate-600">Tahun Tanam / Umur</div>
             <div className="font-bold text-[#0F172A] tabular-nums mt-0.5">
-              {block.planting_year} · {plan.ageLabel}
+              {block.planting_month && block.planting_month >= 1 && block.planting_month <= 12
+                ? `${MONTH_SHORT_ID[block.planting_month - 1]} ${block.planting_year}`
+                : block.planting_year}{' '}
+              · {plan.ageLabel}
             </div>
           </div>
           <div>
@@ -959,7 +967,7 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
                 : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
-            {isResearcherView ? 'Matriks PMH & Konversi Kios' : 'Konversi Pupuk'}
+            {isResearcherView ? 'Matriks Dosis Presisi & Konversi Kios' : 'Konversi Pupuk'}
           </button>
           <button
             type="button"
@@ -993,16 +1001,16 @@ export const KebunPupukView: React.FC<KebunPupukViewProps> = ({
         />
       )}
 
-      {/* Tab 2: Smart PMH Dose Matrix (Researcher Only) & Kiosk Converter */}
+      {/* Tab 2: Dosis Presisi Matrix (Researcher Only) & Kiosk Converter */}
       {activeKebunTab === 'pmh_kios' && (
         <div className="space-y-6">
-          {/* Smart PMH Dose Matrix & Split Schedule — hidden in Farmer mode */}
+          {/* Dosis Presisi Matrix & Split Schedule — hidden in Farmer mode */}
           {isResearcherView && (
             <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
               <div className="px-4 sm:px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">
-                    Matriks Dosis Rekomendasi Smart PMH ({plan.splitsPerYear}× Aplikasi/Tahun)
+                    Matriks Rekomendasi Dosis Presisi ({plan.splitsPerYear}× Aplikasi/Tahun)
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5 break-words">{plan.splitReason}</p>
                 </div>

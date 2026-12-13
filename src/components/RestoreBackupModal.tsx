@@ -296,7 +296,7 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
                       Ganti Seluruh Data Lokal dengan Cadangan
                     </div>
                     <div className="text-slate-600">
-                      Cocok untuk perangkat baru/kosong. Data lokal saat ini akan diganti dengan isi berkas cadangan.
+                      Cocok untuk perangkat baru/kosong. Data lokal akun ini, foto diagnosis lama, dan harga kios kustom yang tidak ada pada cadangan akan diganti/direset sesuai berkas cadangan.
                     </div>
                   </div>
                 </label>

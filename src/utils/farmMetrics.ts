@@ -7,7 +7,23 @@ import type {
   LandClass,
   TreatmentCohort,
 } from '../types/agronomy';
-import { calculateSmartPmhPlan } from './agronomyEngine';
+import {
+  calculateSmartPmhPlan,
+  classifyLand,
+  deriveBlockStageDefaults,
+} from './agronomyEngine';
+import {
+  calculateExpertPrecisionPlan,
+  calculateSimplePpksPlan,
+} from './dualModeFertilizerEngine';
+import {
+  NON_CERTIFIED_SEED_FACTOR,
+  type ExpertSlopeKind,
+  type LsuProStatus,
+  type SimpleSoilKind,
+  type SimpleTopographyKind,
+} from '../data/fertilizerKnowledge';
+import type { EvidenceVerificationMap } from './evidenceGate';
 import { resolveDiagnosticDisplay } from './diagnosticEngine';
 
 export interface HarvestPreview {
@@ -60,6 +76,8 @@ export interface BlockMetrics {
   annualizedProductivityTonHaYr: number;
   totalHarvestWeightKg: number;
   totalBunches: number;
+  harvestCount: number;
+  isEstimatedProductivity: boolean;
   weightedAvgBjr: number;
   totalIncomeIdr: number;
   totalExpenseIdr: number;
@@ -68,6 +86,8 @@ export interface BlockMetrics {
   recommendedSacksYear: number;
   realizedSacksYear: number;
   fertilizerCompliancePct: number;
+  recommendationEngine: 'ppks_2025_simple' | 'expert_precision';
+  recommendationEngineLabel: string;
   healthStatus: 'HIJAU' | 'KUNING' | 'MERAH';
   healthLabel: string;
 }
@@ -78,14 +98,122 @@ export function calculateBlockMetrics(
   fertilizations: FertilizationLog[],
   cashbook: CashbookEntry[],
   diagnostics: DiagnosticReport[],
-  options: { applyLabCorrection?: boolean; currentYear?: number } = {}
+  options: {
+    applyLabCorrection?: boolean;
+    currentYear?: number;
+    currentMonth?: number;
+    evidenceVerifications?: EvidenceVerificationMap;
+  } = {}
 ): BlockMetrics {
   const targetYear = options.currentYear ?? new Date().getFullYear();
+  const targetMonth = options.currentMonth ?? new Date().getMonth() + 1;
+  const landClass = classifyLand(block.soil_type, block.topography);
+  const stageDefaults = deriveBlockStageDefaults(
+    block.planting_year,
+    targetYear,
+    block.planting_month,
+    targetMonth
+  );
+  const sph = block.area_ha > 0 ? Math.round(block.total_palms / block.area_ha) : 136;
+
+  const hasLabData = Boolean(
+    block.lab_correction &&
+      (block.lab_correction.lsuNPercent !== undefined ||
+        block.lab_correction.lsuKPercent !== undefined ||
+        block.lab_correction.lsuPPercent !== undefined ||
+        block.lab_correction.lsuMgPercent !== undefined ||
+        block.lab_correction.ssuPh !== undefined)
+  );
+  const useExpertEngine = Boolean(options.applyLabCorrection && hasLabData);
+
   const plan = calculateSmartPmhPlan(block, {
     currentYear: targetYear,
     applyLabCorrection: options.applyLabCorrection,
     harvests,
   });
+
+  let recommendedSacksYear = 0;
+  let targetYieldTonHaYr = plan.targetYieldTonHaYr;
+  let recommendationEngine: 'ppks_2025_simple' | 'expert_precision' = 'ppks_2025_simple';
+  let recommendationEngineLabel = 'PPKS 2025';
+
+  if (useExpertEngine) {
+    const slopeKind: ExpertSlopeKind =
+      block.soil_type === 'sandy'
+        ? 'pasir_spodosol'
+        : block.topography === 'hilly'
+        ? 'teras_gt15'
+        : block.topography === 'undulating'
+        ? 'bukit_8_15'
+        : 'datar_lt8';
+
+    let lsuNStatus: LsuProStatus = 'normal';
+    if (block.lab_correction?.lsuNPercent !== undefined) {
+      if (block.lab_correction.lsuNPercent < 2.5) lsuNStatus = 'defisit';
+      else if (block.lab_correction.lsuNPercent > 2.8) lsuNStatus = 'surplus';
+    }
+    let lsuKStatus: LsuProStatus = 'normal';
+    if (block.lab_correction?.lsuKPercent !== undefined) {
+      if (block.lab_correction.lsuKPercent < 1.0) lsuKStatus = 'defisit';
+      else if (block.lab_correction.lsuKPercent > 1.3) lsuKStatus = 'surplus';
+    }
+
+    const dataAvailableIds: string[] = [];
+    if (block.lab_correction?.ssuPh !== undefined) dataAvailableIds.push('soil_ssu_0_60');
+    if (block.lab_correction?.lsuNPercent !== undefined) dataAvailableIds.push('leaf_lsu_17');
+    if (block.seed_status === 'certified') dataAvailableIds.push('seed_cert_doc');
+    if (block.center_lat !== null && block.center_lng !== null) dataAvailableIds.push('slope_spatial_gis');
+
+    const expertPlan = calculateExpertPrecisionPlan({
+      phase: stageDefaults.expertPhase,
+      landClass,
+      slopeKind,
+      seedStatus: block.seed_status,
+      jangkosActive: false,
+      lsuProActive:
+        block.lab_correction?.lsuNPercent !== undefined ||
+        block.lab_correction?.lsuKPercent !== undefined,
+      lsuNStatus,
+      lsuKStatus,
+      phosphateSource: 'RP',
+      scheme: 'tunggal',
+      areaHa: block.area_ha,
+      sph,
+      totalPalms: block.total_palms,
+      evidenceChecklistIds: [],
+      evidenceDataAvailableIds: dataAvailableIds,
+      evidenceVerifications: options.evidenceVerifications ?? {},
+    });
+
+    recommendedSacksYear = expertPlan.grandTotalSacks50kg;
+    const seedFactor = block.seed_status === 'non_certified' ? NON_CERTIFIED_SEED_FACTOR : 1.0;
+    targetYieldTonHaYr = Math.round(expertPlan.targetTbsTonHaYr * seedFactor * 10) / 10;
+    recommendationEngine = 'expert_precision';
+    recommendationEngineLabel = 'Mode Pakar';
+  } else {
+    const simpleSoil: SimpleSoilKind = block.soil_type === 'peat' ? 'gambut' : 'mineral';
+    const simpleTopo: SimpleTopographyKind =
+      block.topography === 'hilly' || block.topography === 'undulating' || block.soil_type === 'sandy'
+        ? 'bukit_teras_pasir'
+        : 'datar';
+
+    const simplePlan = calculateSimplePpksPlan({
+      stage: stageDefaults.simpleStage,
+      soilKind: simpleSoil,
+      topography: simpleTopo,
+      scheme: 'tunggal',
+      areaHa: block.area_ha,
+      sph,
+      totalPalms: block.total_palms,
+    });
+
+    recommendedSacksYear = simplePlan.grandTotalSacks50kg;
+    if (simplePlan.isTbm) {
+      targetYieldTonHaYr = 0;
+    }
+    recommendationEngine = 'ppks_2025_simple';
+    recommendationEngineLabel = 'PPKS 2025';
+  }
 
   const blockHarvests = harvests
     .filter((h) => h.block_id === block.id)
@@ -104,6 +232,8 @@ export function calculateBlockMetrics(
 
   // Annualize observed harvest tonnage using span of observations (min 30 days window -> /30*365)
   let annualizedProductivityTonHaYr = 0;
+  const harvestCount = blockHarvests.length;
+  const isEstimatedProductivity = harvestCount === 1;
   if (totalHarvestWeightKg > 0 && block.area_ha > 0) {
     if (blockHarvests.length >= 2) {
       const firstMs = Date.parse(`${blockHarvests[0].date}T00:00:00Z`);
@@ -133,7 +263,6 @@ export function calculateBlockMetrics(
   const hppPerKgTbsIdr =
     totalHarvestWeightKg > 0 ? Math.round(totalExpenseIdr / totalHarvestWeightKg) : 0;
 
-  const recommendedSacksYear = plan.doses.reduce((sum, d) => sum + d.totalSacksYear, 0);
   const yearPrefix = `${targetYear}-`;
   const blockFerts = fertilizations.filter(
     (f) => f.block_id === block.id && typeof f.date === 'string' && f.date.startsWith(yearPrefix)
@@ -178,8 +307,8 @@ export function calculateBlockMetrics(
 
   return {
     blockId: block.id,
-    landClass: plan.landClass,
-    targetYieldTonHaYr: plan.targetYieldTonHaYr,
+    landClass,
+    targetYieldTonHaYr,
     annualizedProductivityTonHaYr,
     totalHarvestWeightKg,
     totalBunches,
@@ -188,9 +317,13 @@ export function calculateBlockMetrics(
     totalExpenseIdr,
     netCashflowIdr,
     hppPerKgTbsIdr,
+    harvestCount,
+    isEstimatedProductivity,
     recommendedSacksYear,
     realizedSacksYear,
     fertilizerCompliancePct,
+    recommendationEngine,
+    recommendationEngineLabel,
     healthStatus,
     healthLabel,
   };
@@ -220,12 +353,15 @@ export interface CohortSummary {
 
 export interface ResearchAggregation {
   rows: ResearcherRow[];
-  totalFarmers: number;
+  totalFarmers: number; // Block count (kept for backward compatibility)
+  uniqueFarmersCount: number; // Distinct farmers by ownerUid or normalized farmer|village
+  estimatedProductivityBlocksCount: number;
   totalAreaHa: number;
   avgProductivityTonHaYr: number;
   avgWeightedBjr: number;
   avgFertilizerCompliancePct: number;
-  criticalOptCasesCount: number;
+  criticalOptCasesCount: number; // Active (non-controlled/non-completed) critical OPT cases
+  resolvedCriticalOptCasesCount: number;
   criticalOptReports: Array<{
     report: DiagnosticReport;
     block: BlockProfile;
@@ -235,7 +371,7 @@ export interface ResearchAggregation {
 }
 
 export const COHORT_LABELS: Record<TreatmentCohort, string> = {
-  PERLAKUAN_PMH_UTAMA: 'Perlakuan PMH Utama',
+  PERLAKUAN_PMH_UTAMA: 'Dosis Presisi Utama',
   DEMPLOT_PENDAMPINGAN: 'Demplot Pendampingan',
   BLOK_KONTROL_SWADAYA: 'Blok Kontrol Swadaya',
 };
@@ -259,13 +395,17 @@ export function aggregateResearchMetrics(
 
   const sortedDiagnostics = [...diagnostics].sort((a, b) => b.date.localeCompare(a.date));
 
+  const isActiveCriticalOpt = (d: DiagnosticReport) =>
+    d.hotspot_status !== 'controlled' && d.follow_up_status !== 'completed';
+
   const rows: ResearcherRow[] = filteredBlocks.map((block) => {
     const metrics = calculateBlockMetrics(block, harvests, fertilizations, cashbook, sortedDiagnostics);
     const blockCrit = sortedDiagnostics.find(
       (d) =>
         d.block_id === block.id &&
         d.gate_tier === 'VERIFIED_FIELD_SCREENING' &&
-        resolveDiagnosticDisplay(d).severityLevel === 'critical'
+        resolveDiagnosticDisplay(d).severityLevel === 'critical' &&
+        isActiveCriticalOpt(d)
     );
     return {
       block,
@@ -275,6 +415,19 @@ export function aggregateResearchMetrics(
   });
 
   const totalFarmers = rows.length;
+  const distinctFarmerKeys = new Set(
+    rows.map((r) => {
+      const uid = typeof r.block.ownerUid === 'string' ? r.block.ownerUid.trim() : '';
+      if (uid) return `uid:${uid}`;
+      const name = (r.block.farmer_name || '').trim().toLowerCase();
+      const village = (r.block.village_name || '').trim().toLowerCase();
+      return `nv:${name}|${village}`;
+    })
+  );
+  const uniqueFarmersCount = distinctFarmerKeys.size;
+  const estimatedProductivityBlocksCount = rows.filter(
+    (r) => r.metrics.isEstimatedProductivity
+  ).length;
   const totalAreaHa = Math.round(rows.reduce((s, r) => s + r.block.area_ha, 0) * 100) / 100;
 
   const avgProductivityTonHaYr =
@@ -299,18 +452,21 @@ export function aggregateResearchMetrics(
   const filteredBlockIds = new Set(filteredBlocks.map((b) => b.id));
   const blockMap = new Map(filteredBlocks.map((b) => [b.id, b]));
 
-  const criticalOptReports = sortedDiagnostics
-    .filter(
-      (d) =>
-        filteredBlockIds.has(d.block_id) &&
-        d.gate_tier === 'VERIFIED_FIELD_SCREENING' &&
-        resolveDiagnosticDisplay(d).severityLevel === 'critical'
-    )
-    .map((report) => ({
-      report,
-      block: blockMap.get(report.block_id)!,
-      symptomTitle: resolveDiagnosticDisplay(report).title,
-    }));
+  const allCriticalOptDocs = sortedDiagnostics.filter(
+    (d) =>
+      filteredBlockIds.has(d.block_id) &&
+      d.gate_tier === 'VERIFIED_FIELD_SCREENING' &&
+      resolveDiagnosticDisplay(d).severityLevel === 'critical'
+  );
+  const activeCriticalOptDocs = allCriticalOptDocs.filter(isActiveCriticalOpt);
+  const resolvedCriticalOptCasesCount =
+    allCriticalOptDocs.length - activeCriticalOptDocs.length;
+
+  const criticalOptReports = activeCriticalOptDocs.map((report) => ({
+    report,
+    block: blockMap.get(report.block_id)!,
+    symptomTitle: resolveDiagnosticDisplay(report).title,
+  }));
 
   const cohorts: TreatmentCohort[] = [
     'PERLAKUAN_PMH_UTAMA',
@@ -353,11 +509,14 @@ export function aggregateResearchMetrics(
   return {
     rows,
     totalFarmers,
+    uniqueFarmersCount,
+    estimatedProductivityBlocksCount,
     totalAreaHa,
     avgProductivityTonHaYr,
     avgWeightedBjr,
     avgFertilizerCompliancePct,
     criticalOptCasesCount: criticalOptReports.length,
+    resolvedCriticalOptCasesCount,
     criticalOptReports,
     cohortSummaries,
   };
@@ -407,7 +566,7 @@ export function generateResearchCsv(rows: ResearcherRow[]): string {
     'Topografi',
     'Status_Bibit',
     'Kelas_Lahan',
-    'Target_PMH_Ton_Ha_Thn',
+    'Target_Dosis_Presisi_Ton_Ha_Thn',
     'Realisasi_Produktivitas_Ton_Ha_Thn',
     'Total_TBS_Kg',
     'Total_Janjang',

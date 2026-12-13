@@ -176,10 +176,55 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
   };
 
   const handleAttachPhotoGps = () => {
-    const lat = block.center_lat ?? 0.4612;
-    const lng = block.center_lng ?? 100.8145;
-    setHasGpsPhoto(true);
-    setPhotoCoords(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+    const targetNutrient = effectiveNutrientId;
+    setPhotoErrorByNutrient((prev) => ({ ...prev, [targetNutrient]: '' }));
+
+    if (
+      typeof block.center_lat === 'number' &&
+      Number.isFinite(block.center_lat) &&
+      typeof block.center_lng === 'number' &&
+      Number.isFinite(block.center_lng)
+    ) {
+      setHasGpsPhoto(true);
+      setPhotoCoords(`${block.center_lat.toFixed(5)}, ${block.center_lng.toFixed(5)}`);
+      setSavedMsgByNutrient((prev) => ({
+        ...prev,
+        [targetNutrient]: 'Koordinat menggunakan titik pusat blok kebun yang tersimpan.',
+      }));
+      return;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setHasGpsPhoto(false);
+      setPhotoCoords('');
+      setPhotoErrorByNutrient((prev) => ({
+        ...prev,
+        [targetNutrient]:
+          'Koordinat blok belum diisi dan GPS perangkat tidak tersedia. Isi koordinat pusat blok terlebih dahulu di profil blok.',
+      }));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setHasGpsPhoto(true);
+        setPhotoCoords(`${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+        setSavedMsgByNutrient((prev) => ({
+          ...prev,
+          [targetNutrient]: 'Koordinat GPS perangkat berhasil dilampirkan.',
+        }));
+      },
+      () => {
+        setHasGpsPhoto(false);
+        setPhotoCoords('');
+        setPhotoErrorByNutrient((prev) => ({
+          ...prev,
+          [targetNutrient]:
+            'Gagal mengambil GPS perangkat (izin ditolak atau sinyal lemah). Isi koordinat pusat blok secara manual atau aktifkan izin lokasi.',
+        }));
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
   };
 
   const handleSelectPhotoFile = (file: File | null) => {
@@ -237,7 +282,7 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
     setNotesByNutrient((prev) => ({ ...prev, [effectiveNutrientId]: value }));
   };
 
-  const handleSaveToFieldLog = () => {
+  const handleSaveToFieldLog = async () => {
     const evalResult = evaluateHaraScreening(
       effectiveNutrientId,
       activeCheckedIndices,
@@ -249,21 +294,28 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
     const uploadedDoc = uploadedPhotoByNutrient[effectiveNutrientId];
     const currentNotes = notesByNutrient[effectiveNutrientId] ?? '';
 
+    let persistedPhotoId: string | undefined;
     if (uploadedDoc) {
-      void saveCompressedPhoto({
-        id: uploadedDoc.id,
-        dataUrl: uploadedDoc.dataUrl,
-        mimeType: uploadedDoc.mimeType,
-        sizeBytes: uploadedDoc.sizeBytes,
-        originalName: uploadedDoc.name,
-        createdAt: new Date().toISOString(),
-      }).catch(() => {
+      const targetNutrient = effectiveNutrientId;
+      try {
+        await saveCompressedPhoto({
+          id: uploadedDoc.id,
+          dataUrl: uploadedDoc.dataUrl,
+          mimeType: uploadedDoc.mimeType,
+          sizeBytes: uploadedDoc.sizeBytes,
+          originalName: uploadedDoc.name,
+          createdAt: new Date().toISOString(),
+        });
+        persistedPhotoId = uploadedDoc.id;
+      } catch (err) {
         setPhotoErrorByNutrient((prev) => ({
           ...prev,
-          [effectiveNutrientId]:
-            'Foto gagal disimpan ke memori lokal perangkat (penuh/diblokir), namun laporan hara tetap tersimpan.',
+          [targetNutrient]:
+            err instanceof Error
+              ? `Foto gagal disimpan ke perangkat (${err.message}). Laporan hara disimpan tanpa lampiran foto agar tidak rusak.`
+              : 'Foto gagal disimpan ke memori lokal perangkat (penuh/diblokir). Laporan hara disimpan tanpa lampiran foto agar tidak rusak.',
         }));
-      });
+      }
     }
 
     onSaveDiagnosticReport({
@@ -272,9 +324,9 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
       zone: base.zone,
       symptom: base.symptom,
       spread_pattern: 'clustered',
-      has_gps_photo: hasGpsPhoto || Boolean(uploadedDoc),
+      has_gps_photo: Boolean(persistedPhotoId) || Boolean(photoCoords) || hasGpsPhoto,
       photo_coords: photoCoords || undefined,
-      photo_id: uploadedDoc?.id,
+      photo_id: persistedPhotoId,
       has_fertilizer_history_12m: hasFertHistory12m,
       differential_checks_verified: activeCheckedIndices.map(
         (idx) => `hara_${effectiveNutrientId}_${idx}`
@@ -289,7 +341,7 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
       notes: buildDiagnosticLogNotes(
         currentNotes,
         `${evalResult.status}: ${evalResult.item.safeAction}`,
-        uploadedDoc?.name
+        persistedPhotoId ? uploadedDoc?.name : undefined
       ),
     });
 

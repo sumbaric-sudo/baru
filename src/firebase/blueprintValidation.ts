@@ -104,6 +104,13 @@ export function buildFirestoreBlockPayload(
     block_name: clampString(block.block_name, getMaxLen('BlockProfile', 'block_name', 120)),
     area_ha: Math.min(10000, Math.max(0.01, round2(Number(block.area_ha) || 1))),
     planting_year: Math.min(2100, Math.max(1970, Math.round(Number(block.planting_year) || 2018))),
+    planting_month:
+      typeof block.planting_month === 'number' &&
+      Number.isFinite(block.planting_month) &&
+      block.planting_month >= 1 &&
+      block.planting_month <= 12
+        ? Math.round(block.planting_month)
+        : null,
     total_palms: Math.min(1000000, Math.max(1, Math.round(Number(block.total_palms) || 136))),
     soil_type: block.soil_type,
     topography: block.topography,

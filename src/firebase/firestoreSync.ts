@@ -47,6 +47,8 @@ import {
   sanitizeDocId,
   sanitizeLabCorrection,
 } from './blueprintValidation';
+import { saveFieldPhotoToFirestore } from './fieldPhotosSync';
+import { getCompressedPhoto } from '../utils/photoStorage';
 import type {
   BlockProfile,
   CashbookEntry,
@@ -62,6 +64,7 @@ export interface CloudFarmSnapshot {
   fertilizations: FertilizationLog[];
   cashbook: CashbookEntry[];
   diagnostics: DiagnosticReport[];
+  isTruncated?: boolean;
 }
 
 export async function fetchUserCloudFarmData(
@@ -71,23 +74,35 @@ export async function fetchUserCloudFarmData(
   return fetchCompleteCloudFarmData(uid, isAdmin);
 }
 
+const MAX_PAGINATED_FETCH_PAGES = 50;
+
 async function fetchAllPaginatedDocs(
   collectionPath: string,
   pageSize: number,
   constraints: QueryConstraint[] = []
-): Promise<QueryDocumentSnapshot<DocumentData>[]> {
+): Promise<{ docs: QueryDocumentSnapshot<DocumentData>[]; isTruncated: boolean }> {
   const docs: QueryDocumentSnapshot<DocumentData>[] = [];
   let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
-  for (let page = 0; page < 50; page++) {
+  let isTruncated = false;
+  for (let page = 0; page < MAX_PAGINATED_FETCH_PAGES; page++) {
     const q: Query<DocumentData> = lastDoc
       ? query(collection(db, collectionPath), ...constraints, startAfter(lastDoc), limit(pageSize))
       : query(collection(db, collectionPath), ...constraints, limit(pageSize));
     const snap: QuerySnapshot<DocumentData> = await getDocs(q);
     docs.push(...snap.docs);
-    if (snap.docs.length < pageSize) break;
+    if (snap.docs.length < pageSize) {
+      return { docs, isTruncated: false };
+    }
     lastDoc = snap.docs[snap.docs.length - 1];
+    if (page === MAX_PAGINATED_FETCH_PAGES - 1) {
+      // Probe one more doc to know accurately whether pagination stopped early
+      const probe = await getDocs(
+        query(collection(db, collectionPath), ...constraints, startAfter(lastDoc), limit(1))
+      );
+      isTruncated = !probe.empty;
+    }
   }
-  return docs;
+  return { docs, isTruncated };
 }
 
 export async function fetchCompleteCloudFarmData(
@@ -96,24 +111,31 @@ export async function fetchCompleteCloudFarmData(
 ): Promise<CloudFarmSnapshot> {
   const blocksPath = 'blocks';
   let blockDocs: QueryDocumentSnapshot<DocumentData>[] = [];
+  let isTruncated = false;
 
   try {
     if (isAdmin) {
       try {
-        blockDocs = await fetchAllPaginatedDocs(blocksPath, 200);
+        const res = await fetchAllPaginatedDocs(blocksPath, 200);
+        blockDocs = res.docs;
+        if (res.isTruncated) isTruncated = true;
       } catch (adminErr) {
         const errMsg = adminErr instanceof Error ? adminErr.message : String(adminErr);
         if (
           errMsg.includes('Missing or insufficient permissions') ||
           errMsg.includes('permission-denied')
         ) {
-          blockDocs = await fetchAllPaginatedDocs(blocksPath, 50, [where('ownerUid', '==', uid)]);
+          const res = await fetchAllPaginatedDocs(blocksPath, 50, [where('ownerUid', '==', uid)]);
+          blockDocs = res.docs;
+          if (res.isTruncated) isTruncated = true;
         } else {
           throw adminErr;
         }
       }
     } else {
-      blockDocs = await fetchAllPaginatedDocs(blocksPath, 50, [where('ownerUid', '==', uid)]);
+      const res = await fetchAllPaginatedDocs(blocksPath, 50, [where('ownerUid', '==', uid)]);
+      blockDocs = res.docs;
+      if (res.isTruncated) isTruncated = true;
     }
   } catch (err) {
     throwFirestoreSyncError(err, OperationType.LIST, blocksPath);
@@ -130,6 +152,13 @@ export async function fetchCompleteCloudFarmData(
       block_name: String(data.block_name ?? ''),
       area_ha: Number(data.area_ha ?? 1),
       planting_year: Number(data.planting_year ?? 2018),
+      planting_month:
+        typeof data.planting_month === 'number' &&
+        Number.isFinite(data.planting_month) &&
+        data.planting_month >= 1 &&
+        data.planting_month <= 12
+          ? Math.round(data.planting_month)
+          : null,
       total_palms: Number(data.total_palms ?? 136),
       soil_type: data.soil_type,
       topography: data.topography,
@@ -153,7 +182,7 @@ export async function fetchCompleteCloudFarmData(
     await Promise.all(
       chunk.map(async (blk) => {
         const bid = sanitizeDocId(blk.id);
-        const [hDocs, fDocs, cDocs, dDocs] = await Promise.all([
+        const [hRes, fRes, cRes, dRes] = await Promise.all([
           fetchAllPaginatedDocs(`blocks/${bid}/harvests`, 200, [orderBy('date', 'desc')]).catch(
             (err) => throwFirestoreSyncError(err, OperationType.LIST, `blocks/${bid}/harvests`)
           ),
@@ -167,6 +196,13 @@ export async function fetchCompleteCloudFarmData(
             (err) => throwFirestoreSyncError(err, OperationType.LIST, `blocks/${bid}/diagnostics`)
           ),
         ]);
+        if (hRes.isTruncated || fRes.isTruncated || cRes.isTruncated || dRes.isTruncated) {
+          isTruncated = true;
+        }
+        const hDocs = hRes.docs;
+        const fDocs = fRes.docs;
+        const cDocs = cRes.docs;
+        const dDocs = dRes.docs;
 
         for (const d of hDocs) {
           const data = d.data();
@@ -250,7 +286,7 @@ export async function fetchCompleteCloudFarmData(
     );
   }
 
-  return { blocks, harvests, fertilizations, cashbook, diagnostics };
+  return { blocks, harvests, fertilizations, cashbook, diagnostics, isTruncated };
 }
 
 function mapBlockDoc(id: string, data: DocumentData): BlockProfile {
@@ -263,6 +299,13 @@ function mapBlockDoc(id: string, data: DocumentData): BlockProfile {
     block_name: String(data.block_name ?? ''),
     area_ha: Number(data.area_ha ?? 1),
     planting_year: Number(data.planting_year ?? 2018),
+    planting_month:
+      typeof data.planting_month === 'number' &&
+      Number.isFinite(data.planting_month) &&
+      data.planting_month >= 1 &&
+      data.planting_month <= 12
+        ? Math.round(data.planting_month)
+        : null,
     total_palms: Number(data.total_palms ?? 136),
     soil_type: data.soil_type,
     topography: data.topography,
@@ -392,14 +435,16 @@ export function subscribeUserBlocks(
 ): Unsubscribe {
   const maxDocs = isAdmin ? BLOCKS_LISTENER_LIMIT_ADMIN : BLOCKS_LISTENER_LIMIT_FARMER;
   const q = isAdmin
-    ? query(collection(db, 'blocks'), limit(maxDocs))
-    : query(collection(db, 'blocks'), where('ownerUid', '==', uid), limit(maxDocs));
+    ? query(collection(db, 'blocks'), limit(maxDocs + 1))
+    : query(collection(db, 'blocks'), where('ownerUid', '==', uid), limit(maxDocs + 1));
   return onSnapshot(
     q,
     (snap) => {
+      const isTruncated = snap.docs.length > maxDocs;
+      const windowDocs = isTruncated ? snap.docs.slice(0, maxDocs) : snap.docs;
       onData(
-        snap.docs.map((d) => mapBlockDoc(d.id, d.data())),
-        { isTruncated: snap.docs.length >= maxDocs }
+        windowDocs.map((d) => mapBlockDoc(d.id, d.data())),
+        { isTruncated }
       );
     },
     (err) => {
@@ -432,40 +477,53 @@ export function subscribeBlockSubcollections(
     if (isOfflineOrNetworkFirestoreError(err)) return;
     onError?.(err instanceof Error ? err : new Error(String(err)));
   };
+  const subLimit = SUBCOLLECTION_LISTENER_LIMIT;
   const unsubH = onSnapshot(
-    query(collection(db, 'blocks', bid, 'harvests'), orderBy('date', 'desc'), limit(SUBCOLLECTION_LISTENER_LIMIT)),
-    (snap) =>
+    query(collection(db, 'blocks', bid, 'harvests'), orderBy('date', 'desc'), limit(subLimit + 1)),
+    (snap) => {
+      const isTrunc = snap.docs.length > subLimit;
+      const windowDocs = isTrunc ? snap.docs.slice(0, subLimit) : snap.docs;
       onUpdate({
-        harvests: snap.docs.map((d) => mapHarvestDoc(bid, d.id, d.data())),
-        truncated: { harvests: snap.docs.length >= SUBCOLLECTION_LISTENER_LIMIT },
-      }),
+        harvests: windowDocs.map((d) => mapHarvestDoc(bid, d.id, d.data())),
+        truncated: { harvests: isTrunc },
+      });
+    },
     handleErr
   );
   const unsubF = onSnapshot(
-    query(collection(db, 'blocks', bid, 'fertilizations'), orderBy('date', 'desc'), limit(SUBCOLLECTION_LISTENER_LIMIT)),
-    (snap) =>
+    query(collection(db, 'blocks', bid, 'fertilizations'), orderBy('date', 'desc'), limit(subLimit + 1)),
+    (snap) => {
+      const isTrunc = snap.docs.length > subLimit;
+      const windowDocs = isTrunc ? snap.docs.slice(0, subLimit) : snap.docs;
       onUpdate({
-        fertilizations: snap.docs.map((d) => mapFertilizationDoc(bid, d.id, d.data())),
-        truncated: { fertilizations: snap.docs.length >= SUBCOLLECTION_LISTENER_LIMIT },
-      }),
+        fertilizations: windowDocs.map((d) => mapFertilizationDoc(bid, d.id, d.data())),
+        truncated: { fertilizations: isTrunc },
+      });
+    },
     handleErr
   );
   const unsubC = onSnapshot(
-    query(collection(db, 'blocks', bid, 'cashbook'), orderBy('date', 'desc'), limit(SUBCOLLECTION_LISTENER_LIMIT)),
-    (snap) =>
+    query(collection(db, 'blocks', bid, 'cashbook'), orderBy('date', 'desc'), limit(subLimit + 1)),
+    (snap) => {
+      const isTrunc = snap.docs.length > subLimit;
+      const windowDocs = isTrunc ? snap.docs.slice(0, subLimit) : snap.docs;
       onUpdate({
-        cashbook: snap.docs.map((d) => mapCashbookDoc(bid, d.id, d.data())),
-        truncated: { cashbook: snap.docs.length >= SUBCOLLECTION_LISTENER_LIMIT },
-      }),
+        cashbook: windowDocs.map((d) => mapCashbookDoc(bid, d.id, d.data())),
+        truncated: { cashbook: isTrunc },
+      });
+    },
     handleErr
   );
   const unsubD = onSnapshot(
-    query(collection(db, 'blocks', bid, 'diagnostics'), orderBy('date', 'desc'), limit(SUBCOLLECTION_LISTENER_LIMIT)),
-    (snap) =>
+    query(collection(db, 'blocks', bid, 'diagnostics'), orderBy('date', 'desc'), limit(subLimit + 1)),
+    (snap) => {
+      const isTrunc = snap.docs.length > subLimit;
+      const windowDocs = isTrunc ? snap.docs.slice(0, subLimit) : snap.docs;
       onUpdate({
-        diagnostics: snap.docs.map((d) => mapDiagnosticDoc(bid, d.id, d.data())),
-        truncated: { diagnostics: snap.docs.length >= SUBCOLLECTION_LISTENER_LIMIT },
-      }),
+        diagnostics: windowDocs.map((d) => mapDiagnosticDoc(bid, d.id, d.data())),
+        truncated: { diagnostics: isTrunc },
+      });
+    },
     handleErr
   );
   return () => {
@@ -545,6 +603,7 @@ export async function updateBlockProfileInFirestore(
       block_name: payload.block_name,
       area_ha: payload.area_ha,
       planting_year: payload.planting_year,
+      planting_month: payload.planting_month,
       total_palms: payload.total_palms,
       soil_type: payload.soil_type,
       topography: payload.topography,
@@ -834,6 +893,7 @@ export async function updateCashbookInFirestore(
         category: payload.category,
         description: payload.description,
         amount_idr: payload.amount_idr,
+        linked_ref_id: payload.linked_ref_id ?? null,
       });
     }
   } catch (err) {
@@ -926,13 +986,28 @@ export async function deleteBlockFromFirestore(blockId: string): Promise<void> {
   try {
     for (const sub of subcollections) {
       const subPath = `blocks/${bid}/${sub}`;
+      let drained = false;
       for (let page = 0; page < 20; page++) {
         const snap = await getDocs(query(collection(db, subPath), limit(200)));
-        if (snap.empty) break;
+        if (snap.empty) {
+          drained = true;
+          break;
+        }
         const batch = writeBatch(db);
         snap.docs.forEach((d) => batch.delete(d.ref));
         await batch.commit();
-        if (snap.docs.length < 200) break;
+        if (snap.docs.length < 200) {
+          drained = true;
+          break;
+        }
+      }
+      if (!drained) {
+        const remaining = await getDocs(query(collection(db, subPath), limit(1)));
+        if (!remaining.empty) {
+          throw new Error(
+            `Penghapusan blok dihentikan karena subdata "${sub}" masih belum habis terhapus (melebihi batas batch 4.000 dokumen per langkah). Ulangi hapus blok untuk melanjutkan.`
+          );
+        }
       }
     }
     await deleteDoc(doc(db, 'blocks', bid));
@@ -954,6 +1029,15 @@ export async function seedBlockSnapshotToFirestore(
   seededFertilizations: FertilizationLog[];
   seededCashbook: CashbookEntry[];
   seededDiagnostics: DiagnosticReport[];
+  copiedPhotoCount: number;
+  alreadyExisted: boolean;
+  omittedCounts: {
+    harvests: number;
+    fertilizations: number;
+    cashbook: number;
+    diagnostics: number;
+    photos: number;
+  };
 }> {
   const uidSuffix = ownerUid.slice(0, 8);
   const userScopedId = block.id.endsWith(`-${uidSuffix}`)
@@ -961,6 +1045,14 @@ export async function seedBlockSnapshotToFirestore(
     : sanitizeDocId(`${block.id}-${uidSuffix}`);
   const scopedBlock: BlockProfile = { ...block, id: userScopedId, ownerUid };
   const blockRef = doc(db, 'blocks', userScopedId);
+
+  const srcHarvests = harvests.filter((h) => h.block_id === block.id);
+  const srcFerts = fertilizations.filter((f) => f.block_id === block.id);
+  const srcCash = cashbook.filter((c) => c.block_id === block.id);
+  const srcDiags = diagnostics.filter((d) => d.block_id === block.id);
+  const uniquePhotoIds = Array.from(
+    new Set(srcDiags.map((d) => d.photo_id).filter((pid): pid is string => Boolean(pid)))
+  );
 
   // Write parent block first so Firestore rules' exists(/blocks/{blockId}) passes for subcollections
   try {
@@ -976,6 +1068,7 @@ export async function seedBlockSnapshotToFirestore(
       await updateDoc(blockRef, {
         block_name: payload.block_name,
         area_ha: payload.area_ha,
+        planting_month: payload.planting_month,
         total_palms: payload.total_palms,
         lab_correction: payload.lab_correction,
         updatedAt: serverTimestamp(),
@@ -986,65 +1079,107 @@ export async function seedBlockSnapshotToFirestore(
         seededFertilizations: [],
         seededCashbook: [],
         seededDiagnostics: [],
+        copiedPhotoCount: 0,
+        alreadyExisted: true,
+        omittedCounts: {
+          harvests: srcHarvests.length,
+          fertilizations: srcFerts.length,
+          cashbook: srcCash.length,
+          diagnostics: srcDiags.length,
+          photos: uniquePhotoIds.length,
+        },
       };
     }
   } catch (err) {
     throwFirestoreSyncError(err, OperationType.WRITE, `blocks/${userScopedId}`);
   }
 
-  // Bound initial backup to <= 9 subcollection docs total per Quota Efficiency guidelines
-  const bHarvests = harvests
-    .filter((h) => h.block_id === block.id)
-    .slice(0, 3)
-    .map((h) => ({ ...h, block_id: userScopedId }));
-  const bFerts = fertilizations
-    .filter((f) => f.block_id === block.id)
-    .slice(0, 2)
-    .map((f) => ({ ...f, block_id: userScopedId }));
-  const bCash = cashbook
-    .filter((c) => c.block_id === block.id)
-    .slice(0, 3)
-    .map((c) => ({ ...c, block_id: userScopedId }));
-  const bDiags = diagnostics
-    .filter((d) => d.block_id === block.id)
-    .slice(0, 1)
-    .map((d) => ({ ...d, block_id: userScopedId }));
+  const bHarvests = srcHarvests.map((h) => ({ ...h, block_id: userScopedId }));
+  const bFerts = srcFerts.map((f) => ({ ...f, block_id: userScopedId }));
+  const bCash = srcCash.map((c) => ({ ...c, block_id: userScopedId }));
+  const bDiags = srcDiags.map((d) => ({ ...d, block_id: userScopedId }));
 
-  if (bHarvests.length + bFerts.length + bCash.length + bDiags.length > 0) {
-    const batch = writeBatch(db);
-    for (const h of bHarvests) {
-      const hid = sanitizeDocId(h.id);
-      batch.set(doc(db, 'blocks', userScopedId, 'harvests', hid), {
+  const writeOps: Array<{
+    ref: ReturnType<typeof doc>;
+    data: Record<string, unknown>;
+  }> = [];
+
+  for (const h of bHarvests) {
+    const hid = sanitizeDocId(h.id);
+    writeOps.push({
+      ref: doc(db, 'blocks', userScopedId, 'harvests', hid),
+      data: {
         ...buildFirestoreHarvestPayload(h, ownerUid),
         createdAt: serverTimestamp(),
-      });
-    }
-    for (const f of bFerts) {
-      const fid = sanitizeDocId(f.id);
-      batch.set(doc(db, 'blocks', userScopedId, 'fertilizations', fid), {
+      },
+    });
+  }
+  for (const f of bFerts) {
+    const fid = sanitizeDocId(f.id);
+    writeOps.push({
+      ref: doc(db, 'blocks', userScopedId, 'fertilizations', fid),
+      data: {
         ...buildFirestoreFertilizationPayload(f, ownerUid),
         createdAt: serverTimestamp(),
-      });
-    }
-    for (const c of bCash) {
-      const cid = sanitizeDocId(c.id);
-      batch.set(doc(db, 'blocks', userScopedId, 'cashbook', cid), {
+      },
+    });
+  }
+  for (const c of bCash) {
+    const cid = sanitizeDocId(c.id);
+    writeOps.push({
+      ref: doc(db, 'blocks', userScopedId, 'cashbook', cid),
+      data: {
         ...buildFirestoreCashbookPayload(c, ownerUid),
         createdAt: serverTimestamp(),
-      });
-    }
-    for (const d of bDiags) {
-      const did = sanitizeDocId(d.id);
-      batch.set(doc(db, 'blocks', userScopedId, 'diagnostics', did), {
+      },
+    });
+  }
+  for (const d of bDiags) {
+    const did = sanitizeDocId(d.id);
+    writeOps.push({
+      ref: doc(db, 'blocks', userScopedId, 'diagnostics', did),
+      data: {
         ...buildFirestoreDiagnosticPayload(d, ownerUid),
         createdAt: serverTimestamp(),
-      });
-    }
+      },
+    });
+  }
 
+  // Commit in chunks of <= 400 writes (well below Firestore's 500-write batch limit)
+  const MAX_BATCH_OPS = 400;
+  for (let i = 0; i < writeOps.length; i += MAX_BATCH_OPS) {
+    const chunk = writeOps.slice(i, i + MAX_BATCH_OPS);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.set(op.ref, op.data);
+    }
     try {
       await batch.commit();
     } catch (err) {
       throwFirestoreSyncError(err, OperationType.WRITE, `blocks/${userScopedId}/subcollections`);
+    }
+  }
+
+  // Copy local compressed diagnosis photos to the new cloud block
+  let copiedPhotoCount = 0;
+  let omittedPhotoCount = 0;
+  for (const photoId of uniquePhotoIds) {
+    try {
+      const localPhoto = await getCompressedPhoto(photoId);
+      if (!localPhoto) {
+        omittedPhotoCount += 1;
+        continue;
+      }
+      const uploaded = await saveFieldPhotoToFirestore(localPhoto, userScopedId, ownerUid, {
+        skipIfExists: true,
+      });
+      if (uploaded) {
+        copiedPhotoCount += 1;
+      } else {
+        omittedPhotoCount += 1;
+      }
+    } catch {
+      omittedPhotoCount += 1;
     }
   }
 
@@ -1054,5 +1189,14 @@ export async function seedBlockSnapshotToFirestore(
     seededFertilizations: bFerts,
     seededCashbook: bCash,
     seededDiagnostics: bDiags,
+    copiedPhotoCount,
+    alreadyExisted: false,
+    omittedCounts: {
+      harvests: 0,
+      fertilizations: 0,
+      cashbook: 0,
+      diagnostics: 0,
+      photos: omittedPhotoCount,
+    },
   };
 }

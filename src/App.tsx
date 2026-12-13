@@ -22,10 +22,14 @@ import {
 } from './firebase/adminUsersSync';
 import { useFarmStore } from './store/useFarmStore';
 import type { ManagedUserRecord } from './utils/approvalUtils';
-import { saveCustomKioskSackPrices } from './utils/customFertilizerPrices';
+import {
+  resetCustomKioskSackPrices,
+  saveCustomKioskSackPrices,
+} from './utils/customFertilizerPrices';
 import { getLocalIsoDate } from './utils/formHelpers';
 import {
   buildLocalBackupPayload,
+  checkLocalBackupExportBounds,
   serializeLocalBackupJson,
   type BackupRestoreMode,
   type ValidatedLocalBackupResult,
@@ -326,6 +330,14 @@ export default function App() {
       accountLabel: firebaseUserName ?? user?.email ?? undefined,
     });
     const jsonText = serializeLocalBackupJson(payload);
+    const bounds = checkLocalBackupExportBounds(payload, jsonText);
+    if (!bounds.withinLimits) {
+      setProfileSavedNotice(
+        bounds.error || 'Cadangan lokal melebihi batas pemulihan dan belum diunduh.'
+      );
+      return;
+    }
+
     const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -371,12 +383,17 @@ export default function App() {
   const handleConfirmRestoreBackup = useCallback(
     async (result: ValidatedLocalBackupResult, mode: BackupRestoreMode) => {
       if (!result.payload) return;
+      let priceNote = '';
       if (result.payload.data.custom_kiosk_prices) {
         const restoredPrices = saveCustomKioskSackPrices(
           result.payload.data.custom_kiosk_prices,
           user?.uid
         );
         handleSaveKioskPrices(restoredPrices);
+      } else if (mode === 'replace') {
+        const defaults = resetCustomKioskSackPrices(user?.uid);
+        handleSaveKioskPrices(defaults);
+        priceNote = ' Harga pupuk kios kustom direset ke nilai bawaan.';
       }
       const summary = await restoreLocalBackup(result.payload.data, mode);
       const modeLabel = mode === 'replace' ? 'diganti dengan' : 'digabung dari';
@@ -385,7 +402,7 @@ export default function App() {
           ? ` ${summary.queuedCount} catatan dijadwalkan untuk sinkronisasi cloud.`
           : '';
       setProfileSavedNotice(
-        `Cadangan berhasil ${modeLabel} file JSON (${summary.blocks} blok, ${summary.harvests} panen, ${summary.fertilizations} pupuk, ${summary.cashbook} kas, ${summary.diagnostics} diagnosis, ${summary.photosRestored} foto).${cloudHint}`
+        `Cadangan berhasil ${modeLabel} file JSON (${summary.blocks} blok, ${summary.harvests} panen, ${summary.fertilizations} pupuk, ${summary.cashbook} kas, ${summary.diagnostics} diagnosis, ${summary.photosRestored} foto).${priceNote}${cloudHint}`
       );
     },
     [restoreLocalBackup, handleSaveKioskPrices, user?.uid]
@@ -707,7 +724,7 @@ export default function App() {
         : null;
     return (
       <>
-        <OfflineIndicator respectTopSafeArea />
+        <OfflineIndicator respectTopSafeArea isAuthenticated={false} />
         <AuthGateView
           isCheckingSession={isCheckingSession}
           signingIn={signingIn}
@@ -932,7 +949,11 @@ export default function App() {
         }}
         onBackupBlockToCloud={() => {
           if (activeBlock) {
-            void backupBlockToCloud(activeBlock.id);
+            void backupBlockToCloud(activeBlock.id).then((notice) => {
+              if (notice?.message) {
+                setProfileSavedNotice(notice.message);
+              }
+            });
           }
         }}
         onOpenOutboxQueue={() => setOutboxModalOpen(true)}

@@ -6,6 +6,7 @@ interface OfflineIndicatorProps {
   respectTopSafeArea?: boolean;
   simulatedOffline?: boolean;
   pendingOutboxCount?: number;
+  isAuthenticated?: boolean;
   onOpenOutboxQueue?: () => void;
 }
 
@@ -13,6 +14,7 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
   respectTopSafeArea = false,
   simulatedOffline = false,
   pendingOutboxCount = 0,
+  isAuthenticated = true,
   onOpenOutboxQueue,
 }) => {
   const isOnline = useOnlineStatus();
@@ -31,7 +33,9 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
         <WifiOff className="w-4 h-4 shrink-0 text-[#B58328]" aria-hidden="true" />
         <span>
           {!isOnline
-            ? 'Koneksi internet terputus. Anda tetap dapat mencatat data secara lokal; perubahan akan disinkronkan saat online kembali.'
+            ? isAuthenticated
+              ? 'Koneksi internet terputus. Anda tetap dapat mencatat data secara lokal; perubahan akan disinkronkan saat online kembali.'
+              : 'Koneksi internet terputus. Sambungkan internet untuk masuk dengan akun Google atau memverifikasi status persetujuan akun Anda.'
             : 'Mode simulasi offline aktif. Catatan lokal disimpan di antrean perangkat.'}
         </span>
       </div>

@@ -99,10 +99,79 @@ export function parseLocalBackupSummary(rawJson: string): {
 }
 
 const SAFE_PHOTO_URL_PREFIX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
-const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024;
-const MAX_RECORDS_PER_COLLECTION = 5000;
-const MAX_PHOTOS_IN_BACKUP = 300;
+export const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_RECORDS_PER_COLLECTION = 5000;
+export const MAX_PHOTOS_IN_BACKUP = 300;
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export interface BackupBoundsCheckResult {
+  withinLimits: boolean;
+  byteSize: number;
+  overflowDetails: string[];
+  error?: string;
+}
+
+export function checkLocalBackupExportBounds(
+  payload: LocalBackupPayload,
+  serializedJson: string
+): BackupBoundsCheckResult {
+  const byteSize =
+    typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(serializedJson).byteLength
+      : serializedJson.length;
+  const overflowDetails: string[] = [];
+
+  if (payload.data.blocks.length > MAX_RECORDS_PER_COLLECTION) {
+    overflowDetails.push(
+      `blok (${payload.data.blocks.length} > maks. ${MAX_RECORDS_PER_COLLECTION})`
+    );
+  }
+  if (payload.data.harvests.length > MAX_RECORDS_PER_COLLECTION) {
+    overflowDetails.push(
+      `panen (${payload.data.harvests.length} > maks. ${MAX_RECORDS_PER_COLLECTION})`
+    );
+  }
+  if (payload.data.fertilizations.length > MAX_RECORDS_PER_COLLECTION) {
+    overflowDetails.push(
+      `pemupukan (${payload.data.fertilizations.length} > maks. ${MAX_RECORDS_PER_COLLECTION})`
+    );
+  }
+  if (payload.data.cashbook.length > MAX_RECORDS_PER_COLLECTION) {
+    overflowDetails.push(
+      `buku kas (${payload.data.cashbook.length} > maks. ${MAX_RECORDS_PER_COLLECTION})`
+    );
+  }
+  if (payload.data.diagnostics.length > MAX_RECORDS_PER_COLLECTION) {
+    overflowDetails.push(
+      `diagnosis (${payload.data.diagnostics.length} > maks. ${MAX_RECORDS_PER_COLLECTION})`
+    );
+  }
+  if (payload.data.pending_outbox.length > MAX_RECORDS_PER_COLLECTION) {
+    overflowDetails.push(
+      `antrean offline (${payload.data.pending_outbox.length} > maks. ${MAX_RECORDS_PER_COLLECTION})`
+    );
+  }
+  const photoCount = payload.data.field_photos
+    ? Object.keys(payload.data.field_photos).length
+    : 0;
+  if (photoCount > MAX_PHOTOS_IN_BACKUP) {
+    overflowDetails.push(`foto lapangan (${photoCount} > maks. ${MAX_PHOTOS_IN_BACKUP})`);
+  }
+  if (byteSize > MAX_BACKUP_FILE_BYTES) {
+    const mb = (byteSize / (1024 * 1024)).toFixed(1);
+    overflowDetails.push(`ukuran file (${mb} MB > maks. 25,0 MB)`);
+  }
+
+  if (overflowDetails.length > 0) {
+    return {
+      withinLimits: false,
+      byteSize,
+      overflowDetails,
+      error: `Cadangan lokal belum dapat diunduh karena melebihi batas pemulihan: ${overflowDetails.join(', ')}. Hapus foto/data lama yang tidak diperlukan atau gunakan ekspor Excel untuk arsip penelitian.`,
+    };
+  }
+  return { withinLimits: true, byteSize, overflowDetails: [] };
+}
 
 function sanitizeRecordId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -119,6 +188,7 @@ export interface ValidatedLocalBackupResult {
   payload?: LocalBackupPayload;
   customKioskPriceCount?: number;
   skippedInvalidCount?: number;
+  overflowCount?: number;
   error?: string;
 }
 
@@ -126,7 +196,11 @@ export function parseAndValidateLocalBackup(rawJson: string): ValidatedLocalBack
   if (typeof rawJson !== 'string' || rawJson.trim().length === 0) {
     return { valid: false, error: 'Berkas cadangan kosong.' };
   }
-  if (rawJson.length > MAX_BACKUP_FILE_BYTES) {
+  const rawByteSize =
+    typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(rawJson).byteLength
+      : rawJson.length;
+  if (rawByteSize > MAX_BACKUP_FILE_BYTES) {
     return { valid: false, error: 'Ukuran berkas cadangan melebihi batas maksimal 25 MB.' };
   }
 
@@ -163,6 +237,34 @@ export function parseAndValidateLocalBackup(rawJson: string): ValidatedLocalBack
     return { valid: false, error: 'Daftar data inti pada berkas cadangan tidak lengkap.' };
   }
 
+  const overflowDetails: string[] = [];
+  let overflowCount = 0;
+  const checkLimit = (label: string, count: number, max: number) => {
+    if (count > max) {
+      overflowCount += count - max;
+      overflowDetails.push(`${label} (${count} > maks. ${max})`);
+    }
+  };
+  checkLimit('blok', data.blocks.length, MAX_RECORDS_PER_COLLECTION);
+  checkLimit('panen', data.harvests.length, MAX_RECORDS_PER_COLLECTION);
+  checkLimit('pemupukan', data.fertilizations.length, MAX_RECORDS_PER_COLLECTION);
+  checkLimit('buku kas', data.cashbook.length, MAX_RECORDS_PER_COLLECTION);
+  checkLimit('diagnosis', data.diagnostics.length, MAX_RECORDS_PER_COLLECTION);
+  if (Array.isArray(data.pending_outbox)) {
+    checkLimit('antrean offline', data.pending_outbox.length, MAX_RECORDS_PER_COLLECTION);
+  }
+  if (isPlainRecord(data.field_photos)) {
+    checkLimit('foto lapangan', Object.keys(data.field_photos).length, MAX_PHOTOS_IN_BACKUP);
+  }
+  if (overflowDetails.length > 0) {
+    return {
+      valid: false,
+      overflowCount,
+      skippedInvalidCount: overflowCount,
+      error: `Berkas cadangan ditolak agar tidak ada data yang terpotong diam-diam. Melebihi batas: ${overflowDetails.join(', ')} (${overflowCount} item melebihi batas).`,
+    };
+  }
+
   let skipped = 0;
 
   const blocks: BlockProfile[] = [];
@@ -193,6 +295,15 @@ export function parseAndValidateLocalBackup(rawJson: string): ValidatedLocalBack
       skipped += 1;
       continue;
     }
+    const rawMonth = Number(row.planting_month);
+    const plantingMonth =
+      row.planting_month !== undefined &&
+      row.planting_month !== null &&
+      Number.isFinite(rawMonth) &&
+      rawMonth >= 1 &&
+      rawMonth <= 12
+        ? Math.round(rawMonth)
+        : undefined;
     blockIdSet.add(id);
     blocks.push({
       ...(row as unknown as BlockProfile),
@@ -206,6 +317,7 @@ export function parseAndValidateLocalBackup(rawJson: string): ValidatedLocalBack
           : '-',
       area_ha: Math.min(10000, area),
       planting_year: Math.round(plantingYear),
+      ...(plantingMonth !== undefined ? { planting_month: plantingMonth } : { planting_month: null }),
       total_palms: Math.min(1000000, Math.round(totalPalms)),
     });
   }
@@ -293,6 +405,7 @@ export function parseAndValidateLocalBackup(rawJson: string): ValidatedLocalBack
         action: row.action as OutboxItem['action'],
         payload_id: payloadId,
         block_id: sanitizeRecordId(row.block_id) ?? undefined,
+        photo_id: sanitizeRecordId(row.photo_id) ?? undefined,
         summary: typeof row.summary === 'string' ? row.summary.slice(0, 240) : 'Pemulihan cadangan',
         created_at:
           typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),

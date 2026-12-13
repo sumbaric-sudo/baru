@@ -1098,5 +1098,38 @@ test('checkFertilizerIncompatibility computes earliestSafeDate for 1-tap safe da
   assert.equal(warn.earliestSafeDate, '2026-03-22');
 });
 
+test('deriveBlockStageDefaults & getAgeGroup compute exact TBM age in months when planting_month is provided', () => {
+  // Future planting month within same year -> LUBANG_TANAM / TBM_0
+  const futureSameYear = deriveBlockStageDefaults(2026, 2026, 10, 4);
+  assert.equal(futureSameYear.isFuturePlanting, true);
+  assert.equal(futureSameYear.simpleStage, 'LUBANG_TANAM');
+  assert.equal(futureSameYear.expertPhase, 'TBM_0');
+  assert.equal(futureSameYear.ageMonths, -6);
 
+  // 11 months -> TBM_1
+  const m11 = deriveBlockStageDefaults(2025, 2026, 5, 4);
+  assert.equal(m11.ageMonths, 11);
+  assert.equal(m11.simpleStage, 'TBM_1');
+  assert.equal(m11.expertPhase, 'TBM_1');
+  assert.equal(m11.ageLabel, 'TBM 1 (11 bln)');
 
+  // 18 months -> TBM_2
+  const m18 = deriveBlockStageDefaults(2024, 2026, 10, 4);
+  assert.equal(m18.ageMonths, 18);
+  assert.equal(m18.simpleStage, 'TBM_2');
+  assert.equal(m18.expertPhase, 'TBM_2');
+  assert.equal(m18.ageLabel, 'TBM 2 (18 bln)');
+
+  // 30 months -> TBM_3
+  const m30 = deriveBlockStageDefaults(2023, 2026, 10, 4);
+  assert.equal(m30.ageMonths, 30);
+  assert.equal(m30.simpleStage, 'TBM_3');
+  assert.equal(m30.expertPhase, 'TBM_3');
+  assert.equal(m30.ageLabel, 'TBM 3 (30 bln)');
+
+  // Backwards-compatible when planting_month is omitted or null
+  const legacy = deriveBlockStageDefaults(2024, 2026, null, 4);
+  assert.equal(legacy.ageMonths, null);
+  assert.equal(legacy.simpleStage, 'TBM_2');
+  assert.equal(legacy.ageLabel, 'TBM 2 (2 thn)');
+});

@@ -42,6 +42,7 @@ import {
   DEFAULT_COOP_MONTHLY_AMOUNT_IDR,
 } from '../utils/coopDuesUtils';
 import { fetchAllUsersForAdmin } from '../firebase/adminUsersSync';
+import { isOfflineOrNetworkFirestoreError } from '../firebase/firestoreErrors';
 import { fetchCompleteCloudFarmData } from '../firebase/firestoreSync';
 import {
   generateComprehensiveResearchCsv,
@@ -150,6 +151,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
   const [cohortFilter, setCohortFilter] = useState<'ALL' | TreatmentCohort>('ALL');
   const [exportingKind, setExportingKind] = useState<'xlsx' | 'csv' | null>(null);
   const [exportError, setExportError] = useState('');
+  const [exportNotice, setExportNotice] = useState('');
 
   const villageOptions = useMemo(
     () => Array.from(new Set(blocks.map((b) => b.village_name))).sort(),
@@ -235,8 +237,19 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
     return out;
   };
 
-  const resolveCompleteExportInput = async (): Promise<ResearchExportInput> => {
+  const resolveCompleteExportInput = async (): Promise<{
+    input: ResearchExportInput;
+    isOfflineLocalFallback: boolean;
+  }> => {
     if (isFirebaseAdmin && currentAdminUid) {
+      const browserOffline =
+        typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (browserOffline) {
+        return {
+          input: { users, blocks, harvests, fertilizations, cashbook, diagnostics },
+          isOfflineLocalFallback: true,
+        };
+      }
       try {
         const [cloudUsers, cloudFarm] = await Promise.all([
           fetchAllUsersForAdmin({ fetchAll: true, includeBlockIdentities: false }),
@@ -257,24 +270,32 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             ? mergeUsersWithBlockIdentities(cloudUsers, blockIdentities)
             : cloudUsers;
         return {
-          users: mergeByKey(enrichedCloudUsers, users, (u) => u.uid),
-          blocks: mergeByKey(cloudFarm.blocks, blocks, (b) => b.id),
-          harvests: mergeByKey(cloudFarm.harvests, harvests, (h) => h.id),
-          fertilizations: mergeByKey(cloudFarm.fertilizations, fertilizations, (f) => f.id),
-          cashbook: mergeByKey(cloudFarm.cashbook, cashbook, (c) => c.id),
-          diagnostics: mergeByKey(cloudFarm.diagnostics, diagnostics, (d) => d.id),
+          input: {
+            users: mergeByKey(enrichedCloudUsers, users, (u) => u.uid),
+            blocks: mergeByKey(cloudFarm.blocks, blocks, (b) => b.id),
+            harvests: mergeByKey(cloudFarm.harvests, harvests, (h) => h.id),
+            fertilizations: mergeByKey(cloudFarm.fertilizations, fertilizations, (f) => f.id),
+            cashbook: mergeByKey(cloudFarm.cashbook, cashbook, (c) => c.id),
+            diagnostics: mergeByKey(cloudFarm.diagnostics, diagnostics, (d) => d.id),
+          },
+          isOfflineLocalFallback: false,
         };
-      } catch {
-        // Fallback smoothly to in-memory records when offline or network restricted
+      } catch (err) {
+        if (isOfflineOrNetworkFirestoreError(err)) {
+          return {
+            input: { users, blocks, harvests, fertilizations, cashbook, diagnostics },
+            isOfflineLocalFallback: true,
+          };
+        }
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          `Gagal mengambil data lengkap dari cloud (${detail}). Ekspor dibatalkan agar dataset tidak tampak lengkap padahal terpotong.`
+        );
       }
     }
     return {
-      users,
-      blocks,
-      harvests,
-      fertilizations,
-      cashbook,
-      diagnostics,
+      input: { users, blocks, harvests, fertilizations, cashbook, diagnostics },
+      isOfflineLocalFallback: false,
     };
   };
 
@@ -293,14 +314,24 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
 
   const handleDownloadExcel = async () => {
     setExportError('');
+    setExportNotice('');
     setExportingKind('xlsx');
     try {
-      const exportInput = await resolveCompleteExportInput();
+      const { input: exportInput, isOfflineLocalFallback } = await resolveCompleteExportInput();
       const bytes = await generateResearchExcelWorkbookBuffer(exportInput);
       const blob = new Blob([bytes.buffer as ArrayBuffer], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
-      triggerBlobDownload(blob, `dataset_penelitian_sawit_per_petani_${getLocalIsoDate()}.xlsx`);
+      const suffix = isOfflineLocalFallback ? '_LOKAL_TIDAK_LENGKAP' : '';
+      triggerBlobDownload(
+        blob,
+        `dataset_penelitian_sawit_per_petani${suffix}_${getLocalIsoDate()}.xlsx`
+      );
+      if (isOfflineLocalFallback) {
+        setExportNotice(
+          `Peringatan: Perangkat offline — file diunduh sebagai EKSPOR LOKAL TIDAK LENGKAP (${exportInput.users.length} akun, ${exportInput.blocks.length} blok, ${exportInput.harvests.length} panen). Ulangi ekspor saat online untuk dataset cloud penuh.`
+        );
+      }
     } catch (err) {
       const raw = err instanceof Error ? err.message : '';
       const lower = raw.toLowerCase();
@@ -324,12 +355,22 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
 
   const handleDownloadCsv = async () => {
     setExportError('');
+    setExportNotice('');
     setExportingKind('csv');
     try {
-      const exportInput = await resolveCompleteExportInput();
-      const csvContent = generateComprehensiveResearchCsv(exportInput);
+      const { input: exportInput, isOfflineLocalFallback } = await resolveCompleteExportInput();
+      const csvBody = generateComprehensiveResearchCsv(exportInput);
+      const csvContent = isOfflineLocalFallback
+        ? `# PERINGATAN: EKSPOR DATA LOKAL SAAT OFFLINE — MUNGKIN TIDAK LENGKAP (${exportInput.users.length} akun, ${exportInput.blocks.length} blok)\n${csvBody}`
+        : csvBody;
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      triggerBlobDownload(blob, `dataset_penelitian_sawit_lengkap_${getLocalIsoDate()}.csv`);
+      const suffix = isOfflineLocalFallback ? '_LOKAL_TIDAK_LENGKAP' : '';
+      triggerBlobDownload(blob, `dataset_penelitian_sawit${suffix}_${getLocalIsoDate()}.csv`);
+      if (isOfflineLocalFallback) {
+        setExportNotice(
+          `Peringatan: Perangkat offline — file CSV diunduh sebagai EKSPOR LOKAL TIDAK LENGKAP (${exportInput.users.length} akun, ${exportInput.blocks.length} blok). Ulangi ekspor saat online untuk dataset cloud penuh.`
+        );
+      }
     } catch (err) {
       setExportError(
         err instanceof Error
@@ -358,10 +399,10 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             Dasbor Monitoring Penelitian &amp; Pengabdian
           </h1>
           <p className="text-sm text-slate-600">
-            Evaluasi kepatuhan pemupukan Smart PMH, produktivitas TBS, BJR, dan peringatan dini OPT lintas kelompok binaan
+            Evaluasi kepatuhan pemupukan Dosis Presisi, produktivitas TBS, BJR, dan peringatan dini OPT lintas kelompok binaan
           </p>
           <p className="text-xs text-slate-500">
-            Ekspor <strong>.XLSX Per Petani</strong> memuat 1 sheet <em>Rekap Semua Petani</em> + 1 sheet khusus per petani berisi 7 tabel kategori (Identitas, Blok &amp; Kinerja, Dosis Smart PMH, Panen TBS, Pemupukan, Buku Kas, dan Dokter Sawit).
+            Ekspor <strong>.XLSX Per Petani</strong> memuat 1 sheet <em>Rekap Semua Petani</em> + 1 sheet khusus per petani berisi 7 tabel kategori (Identitas, Blok &amp; Kinerja, Dosis Presisi, Panen TBS, Pemupukan, Buku Kas, dan Dokter Sawit).
           </p>
         </div>
 
@@ -444,6 +485,16 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
           className="rounded-xl bg-[#FDECEC] border border-[#9B2226] px-4 py-3 text-xs sm:text-sm font-semibold text-[#9B2226]"
         >
           {exportError}
+        </div>
+      )}
+
+      {exportNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl bg-[#FDF6E7] border border-[#B58328]/70 px-4 py-3 text-xs sm:text-sm font-semibold text-[#7A5512]"
+        >
+          {exportNotice}
         </div>
       )}
 
@@ -682,7 +733,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
           >
             <option value="ALL">Semua Kelompok Perlakuan</option>
-            <option value="PERLAKUAN_PMH_UTAMA">Perlakuan PMH Utama</option>
+            <option value="PERLAKUAN_PMH_UTAMA">Dosis Presisi Utama</option>
             <option value="DEMPLOT_PENDAMPINGAN">Demplot Pendampingan</option>
             <option value="BLOK_KONTROL_SWADAYA">Blok Kontrol Swadaya</option>
           </select>
@@ -706,12 +757,13 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-extrabold text-[#1B4332] tabular-nums">
-              {agg.totalFarmers}
+              {agg.uniqueFarmersCount}
             </span>
-            <span className="text-sm font-semibold text-slate-600">petani/blok</span>
+            <span className="text-sm font-semibold text-slate-600">petani unik</span>
           </div>
           <div className="mt-2 text-xs text-slate-600 tabular-nums">
-            Total luas terpantau: <strong className="text-[#0F172A]">{agg.totalAreaHa} ha</strong>
+            <strong className="text-[#0F172A]">{agg.totalFarmers} blok</strong> · Total luas:{' '}
+            <strong className="text-[#0F172A]">{agg.totalAreaHa} ha</strong>
           </div>
         </div>
 
@@ -726,13 +778,16 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             <span className="text-sm font-semibold text-slate-600">ton/ha/thn</span>
           </div>
           <div className="mt-2 text-xs text-slate-600 tabular-nums">
-            BJR rata-rata tertimbang: <strong className="text-[#0F172A]">{agg.avgWeightedBjr.toFixed(2)} kg</strong>
+            BJR tertimbang: <strong className="text-[#0F172A]">{agg.avgWeightedBjr.toFixed(2)} kg</strong>
+            {agg.estimatedProductivityBlocksCount > 0
+              ? ` · ${agg.estimatedProductivityBlocksCount} blok masih estimasi (1× panen)`
+              : ''}
           </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5">
           <div className="text-xs font-bold text-slate-600 uppercase">
-            Kepatuhan Pemupukan PMH
+            Kepatuhan Dosis Presisi
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-extrabold text-[#2D6A4F] tabular-nums">
@@ -760,11 +815,17 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             <span className="text-3xl font-extrabold tabular-nums">
               {agg.criticalOptCasesCount}
             </span>
-            <span className="text-sm font-semibold">kasus terverifikasi</span>
+            <span className="text-sm font-semibold">kasus aktif</span>
           </div>
           <div className="mt-2 text-xs font-medium">
             {agg.criticalOptCasesCount > 0
-              ? 'Ganoderma / Ulat Api lintas desa memerlukan pendampingan PHT'
+              ? `Ganoderma / Ulat Api memerlukan pendampingan PHT${
+                  agg.resolvedCriticalOptCasesCount > 0
+                    ? ` (${agg.resolvedCriticalOptCasesCount} terkendali/selesai)`
+                    : ''
+                }`
+              : agg.resolvedCriticalOptCasesCount > 0
+              ? `Tidak ada kasus aktif (${agg.resolvedCriticalOptCasesCount} kasus lama terkendali/selesai)`
               : 'Tidak ada kasus OPT kritis terverifikasi pada filter aktif'}
           </div>
         </div>
@@ -941,10 +1002,10 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
                   <th className="px-4 py-3">Kode Kelompok</th>
                   <th className="px-4 py-3">Perlakuan Riset</th>
                   <th className="px-3 py-3 text-center">Lahan</th>
-                  <th className="px-4 py-3 text-right">Target PMH</th>
+                  <th className="px-4 py-3 text-right">Target Produksi</th>
                   <th className="px-4 py-3 text-right">Realisasi</th>
                   <th className="px-4 py-3 text-right">BJR</th>
-                  <th className="px-4 py-3 text-right">Kepatuhan</th>
+                  <th className="px-4 py-3 text-right">Kepatuhan Pupuk</th>
                   <th className="px-4 py-3">Status Kesehatan</th>
                   <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
@@ -979,6 +1040,9 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
                     </td>
                     <td className="px-4 py-3.5 text-right font-extrabold text-[#2D6A4F] tabular-nums whitespace-nowrap">
                       {metrics.fertilizerCompliancePct}%
+                      <div className="text-[11px] font-medium text-slate-500">
+                        {metrics.realizedSacksYear}/{metrics.recommendedSacksYear} sak · {metrics.recommendationEngineLabel}
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <span

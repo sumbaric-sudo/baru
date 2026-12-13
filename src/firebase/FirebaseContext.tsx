@@ -15,8 +15,8 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
+  createGoogleAuthProvider,
   db,
-  googleProvider,
   testConnection,
 } from './firebaseApp';
 import {
@@ -100,6 +100,9 @@ function clearDeletedAccountLocalCaches(uid: string): void {
     `${FARM_CACHE_PREFIX}${uid}`,
     `bps_location_configured_v1_${uid}`,
     `bps_custom_kiosk_sack_prices_v1_${uid}`,
+    `bps_coop_feed_v1_${uid}`,
+    `bps_member_dues_v1_${uid}`,
+    `bps_coop_outbox_v1_${uid}`,
   ];
   for (const key of keys) {
     try {
@@ -212,13 +215,18 @@ function formatAuthErrorMessage(err: unknown): string {
     return 'Jendela pendaftaran/masuk Google ditutup sebelum selesai. Silakan klik tombol lagi untuk melanjutkan.';
   }
   if (code === 'auth/popup-blocked') {
-    return 'Pop-up browser diblokir. Mohon izinkan pop-up untuk situs ini lalu coba masuk lagi.';
+    return 'Pop-up browser diblokir. Izinkan pop-up untuk situs ini (atau buka langsung di Chrome/Safari jika di HP) lalu coba masuk lagi.';
   }
   if (code === 'auth/cancelled-popup-request') {
     return 'Permintaan masuk sebelumnya dibatalkan. Silakan coba klik kembali.';
   }
   if (code === 'auth/network-request-failed') {
     return 'Koneksi internet bermasalah saat menghubungi Google. Periksa jaringan Anda lalu coba lagi.';
+  }
+
+  const rawMsg = err instanceof Error ? err.message : '';
+  if (rawMsg.toLowerCase().includes('invalid_request')) {
+    return 'Permintaan otorisasi Google ditolak (Error 400: invalid_request). Silakan klik Keluar Akun terlebih dahulu lalu masuk ulang dengan akun tujuan, atau coba di mode Incognito.';
   }
 
   return err instanceof Error ? err.message : 'Gagal masuk menggunakan akun Google.';
@@ -909,7 +917,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pendingDraftRecognitionRef.current = recognitionInput ?? null;
     manualSignInRef.current = true;
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithPopup(auth, createGoogleAuthProvider());
     } catch (err) {
       pendingDraftRecognitionRef.current = null;
       manualSignInRef.current = false;
@@ -926,7 +934,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pendingDraftRecognitionRef.current = null;
     manualSignInRef.current = true;
     try {
-      const cred = await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, createGoogleAuthProvider());
       if (cred.user.uid === prevUid) {
         if (!adminRef.current) {
           await refreshApprovalStatus();

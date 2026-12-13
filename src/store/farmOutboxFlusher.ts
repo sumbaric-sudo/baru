@@ -17,7 +17,10 @@ import {
   updateHarvestInFirestore,
 } from '../firebase/firestoreSync';
 import { isOfflineOrNetworkFirestoreError } from '../firebase/firestoreErrors';
-import { saveFieldPhotoToFirestore } from '../firebase/fieldPhotosSync';
+import {
+  deleteFieldPhotoFromFirestore,
+  saveFieldPhotoToFirestore,
+} from '../firebase/fieldPhotosSync';
 import { sortOutboxItemsForFlush } from '../utils/cashbookSync';
 import { getCompressedPhoto } from '../utils/photoStorage';
 import type { BlockProfile, OutboxItem } from '../types/agronomy';
@@ -201,6 +204,11 @@ export async function flushFarmOutboxItems(
             knownCloud.has(targetBlockId) || (await getRemoteBlockMeta(targetBlockId)).exists;
           if (blockExistsRemote) {
             await deleteDiagnosticFromFirestore(targetBlockId, item.payload_id);
+            if (item.photo_id) {
+              await deleteFieldPhotoFromFirestore(targetBlockId, item.photo_id).catch(() => {
+                // Best-effort remote photo cleanup; photo doc may already be absent
+              });
+            }
           }
           syncedIds.add(item.id);
           continue;
@@ -219,11 +227,19 @@ export async function flushFarmOutboxItems(
           } else {
             await saveDiagnosticToFirestore(diag, ownerUid, { skipIfExists: true });
             if (diag.photo_id) {
-              const localPhoto = await getCompressedPhoto(diag.photo_id).catch(() => null);
-              if (localPhoto) {
-                await saveFieldPhotoToFirestore(localPhoto, diag.block_id, ownerUid, {
-                  skipIfExists: true,
-                });
+              const localPhoto = await getCompressedPhoto(diag.photo_id);
+              if (!localPhoto) {
+                throw new Error(
+                  `Foto lokal (${diag.photo_id}) tidak ditemukan di perangkat. Laporan tetap di antrean agar foto tidak hilang.`
+                );
+              }
+              const uploaded = await saveFieldPhotoToFirestore(localPhoto, diag.block_id, ownerUid, {
+                skipIfExists: true,
+              });
+              if (!uploaded) {
+                throw new Error(
+                  `Foto laporan (${diag.photo_id}) ditolak validasi ukuran/format saat diunggah ke cloud. Laporan tetap di antrean.`
+                );
               }
             }
           }

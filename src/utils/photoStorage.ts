@@ -15,11 +15,15 @@ const SAFE_DATA_URL_PREFIX = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
 // Fallback store for environments without IndexedDB (e.g., unit tests or restricted storage)
 const memoryFallbackStore = new Map<string, StoredFieldPhoto>();
 
+function isIndexedDbPresent(): boolean {
+  return typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined';
+}
+
 function openPhotoDatabase(): Promise<IDBDatabase | null> {
-  if (typeof window === 'undefined' || typeof window.indexedDB === 'undefined') {
+  if (!isIndexedDbPresent()) {
     return Promise.resolve(null);
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     try {
       const request = window.indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = () => {
@@ -29,9 +33,16 @@ function openPhotoDatabase(): Promise<IDBDatabase | null> {
         }
       };
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
+      request.onerror = () => {
+        const reason = request.error?.message || 'akses penyimpanan foto diblokir atau rusak';
+        reject(new Error(`Gagal membuka penyimpanan foto perangkat (IndexedDB): ${reason}.`));
+      };
+      request.onblocked = () => {
+        reject(new Error('Penyimpanan foto perangkat sedang diblokir oleh tab lain. Tutup tab lain lalu coba lagi.'));
+      };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      reject(new Error(`Gagal mengakses penyimpanan foto perangkat (IndexedDB): ${reason}.`));
     }
   });
 }
@@ -155,26 +166,50 @@ export async function saveCompressedPhoto(photo: StoredFieldPhoto): Promise<void
     id: photo.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128),
     originalName: photo.originalName.slice(0, 120),
   };
-  memoryFallbackStore.set(normalized.id, normalized);
 
   const db = await openPhotoDatabase();
-  if (!db) return;
+  if (!db) {
+    // Only use in-memory fallback when IndexedDB does not exist (e.g., Node tests)
+    memoryFallbackStore.set(normalized.id, normalized);
+    return;
+  }
 
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore close error
+      }
+      reject(new Error(message));
+    };
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(normalized);
       tx.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        memoryFallbackStore.set(normalized.id, normalized);
         db.close();
         resolve();
       };
       tx.onerror = () => {
-        db.close();
-        resolve();
+        fail(
+          `Gagal menyimpan foto ke perangkat (kuota penuh atau izin ditolak): ${tx.error?.message || 'error transaksi'}.`
+        );
       };
-    } catch {
-      db.close();
-      resolve();
+      tx.onabort = () => {
+        fail(
+          `Transaksi penyimpanan foto dibatalkan perangkat: ${tx.error?.message || 'penyimpanan dibatasi'}.`
+        );
+      };
+    } catch (err) {
+      fail(
+        `Gagal menulis foto ke penyimpanan lokal: ${err instanceof Error ? err.message : String(err)}.`
+      );
     }
   });
 }
@@ -242,25 +277,32 @@ export async function getAllCompressedPhotos(): Promise<Record<string, StoredFie
 
 export async function deleteCompressedPhoto(id: string): Promise<void> {
   const cleanId = id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
-  memoryFallbackStore.delete(cleanId);
   const db = await openPhotoDatabase();
-  if (!db) return;
+  if (!db) {
+    memoryFallbackStore.delete(cleanId);
+    return;
+  }
 
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).delete(cleanId);
       tx.oncomplete = () => {
+        memoryFallbackStore.delete(cleanId);
         db.close();
         resolve();
       };
       tx.onerror = () => {
         db.close();
-        resolve();
+        reject(new Error(`Gagal menghapus foto lokal: ${tx.error?.message || 'error transaksi'}.`));
       };
-    } catch {
+      tx.onabort = () => {
+        db.close();
+        reject(new Error('Penghapusan foto lokal dibatalkan oleh perangkat.'));
+      };
+    } catch (err) {
       db.close();
-      resolve();
+      reject(err instanceof Error ? err : new Error(String(err)));
     }
   });
 }

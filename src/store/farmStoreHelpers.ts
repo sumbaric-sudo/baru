@@ -282,3 +282,126 @@ export function mergeRemoteSubcollectionSnapshot<T extends { id: string; block_i
   return [...mergeById(activeRemote, activeLocal), ...otherBlocks];
 }
 
+export function reconcileFullCloudSnapshot(params: {
+  prev: AppPersistedState;
+  uid: string;
+  snapshot: {
+    blocks: BlockProfile[];
+    harvests: HarvestLog[];
+    fertilizations: FertilizationLog[];
+    cashbook: CashbookEntry[];
+    diagnostics: DiagnosticReport[];
+    isTruncated?: boolean;
+  };
+  nowIso?: string;
+}): AppPersistedState {
+  const { prev, uid, snapshot, nowIso = new Date().toISOString() } = params;
+  const isTruncated = Boolean(snapshot.isTruncated);
+
+  const pendingFor = (
+    entity: OutboxItem['entity_type'],
+    action: OutboxItem['action']
+  ) =>
+    new Set(
+      prev.outbox
+        .filter((o) => o.status === 'pending' && o.entity_type === entity && o.action === action)
+        .map((o) => o.payload_id)
+    );
+
+  const pendingDelBlocks = pendingFor('block', 'delete');
+  const pendingUpdBlocks = pendingFor('block', 'update');
+  const pendingCreateBlocks = pendingFor('block', 'create');
+  const pendingDelHarvests = pendingFor('harvest', 'delete');
+  const pendingUpdHarvests = pendingFor('harvest', 'update');
+  const pendingCreateHarvests = pendingFor('harvest', 'create');
+  const pendingDelFerts = pendingFor('fertilization', 'delete');
+  const pendingUpdFerts = pendingFor('fertilization', 'update');
+  const pendingCreateFerts = pendingFor('fertilization', 'create');
+  const pendingDelCash = pendingFor('cashbook', 'delete');
+  const pendingUpdCash = pendingFor('cashbook', 'update');
+  const pendingCreateCash = pendingFor('cashbook', 'create');
+  const pendingDelDiags = pendingFor('diagnostic', 'delete');
+  const pendingUpdDiags = pendingFor('diagnostic', 'update');
+  const pendingCreateDiags = pendingFor('diagnostic', 'create');
+
+  const reconcileCollection = <T extends { id: string }>(
+    remoteRows: T[],
+    localRows: T[],
+    delIds: Set<string>,
+    updIds: Set<string>,
+    createIds: Set<string>
+  ): T[] => {
+    const keptRemote = remoteRows.filter((r) => !delIds.has(r.id) && !updIds.has(r.id));
+    const keptLocal = localRows.filter((r) => {
+      if (delIds.has(r.id)) return false;
+      if (updIds.has(r.id) || createIds.has(r.id)) return true;
+      return isTruncated;
+    });
+    return mergeById(keptRemote, keptLocal);
+  };
+
+  const nextBlocks = reconcileCollection(
+    snapshot.blocks,
+    prev.blocks,
+    pendingDelBlocks,
+    pendingUpdBlocks,
+    pendingCreateBlocks
+  );
+  const nextHarvests = reconcileCollection(
+    snapshot.harvests,
+    prev.harvests,
+    pendingDelHarvests,
+    pendingUpdHarvests,
+    pendingCreateHarvests
+  );
+  const nextFertilizations = reconcileCollection(
+    snapshot.fertilizations,
+    prev.fertilizations,
+    pendingDelFerts,
+    pendingUpdFerts,
+    pendingCreateFerts
+  );
+  const nextCashbook = reconcileCollection(
+    snapshot.cashbook,
+    prev.cashbook,
+    pendingDelCash,
+    pendingUpdCash,
+    pendingCreateCash
+  );
+  const nextDiagnostics = reconcileCollection(
+    snapshot.diagnostics,
+    prev.diagnostics,
+    pendingDelDiags,
+    pendingUpdDiags,
+    pendingCreateDiags
+  );
+
+  const ownCloudIds = snapshot.blocks
+    .filter((b) => b.ownerUid === uid && !pendingDelBlocks.has(b.id))
+    .map((b) => b.id);
+  const localKeptOwnedIds = prev.ownedBlockIds.filter((id) => {
+    if (pendingDelBlocks.has(id)) return false;
+    if (pendingCreateBlocks.has(id) || pendingUpdBlocks.has(id)) return true;
+    return isTruncated;
+  });
+  const nextOwned = Array.from(new Set([...ownCloudIds, ...localKeptOwnedIds]));
+
+  const nextSelected =
+    prev.selectedBlockId && nextBlocks.some((b) => b.id === prev.selectedBlockId)
+      ? prev.selectedBlockId
+      : (nextOwned[0] ?? nextBlocks[0]?.id ?? '');
+
+  return {
+    ...prev,
+    blocks: nextBlocks,
+    harvests: nextHarvests,
+    fertilizations: nextFertilizations,
+    cashbook: nextCashbook,
+    diagnostics: nextDiagnostics,
+    ownedBlockIds: nextOwned,
+    selectedBlockId: nextSelected,
+    lastSyncedAt: nowIso,
+  };
+}
+
+

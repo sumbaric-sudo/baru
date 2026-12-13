@@ -169,8 +169,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'ownerUid', 'farmer_name', 'village_name', 'farmer_group_code',
-          'treatment_cohort', 'block_name', 'area_ha', 'planting_year', 'total_palms',
-          'soil_type', 'topography', 'seed_status', 'center_lat', 'center_lng',
+          'treatment_cohort', 'block_name', 'area_ha', 'planting_year', 'planting_month',
+          'total_palms', 'soil_type', 'topography', 'seed_status', 'center_lat', 'center_lng',
           'lab_correction', 'created_at', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -183,6 +183,7 @@ service cloud.firestore {
         && data.block_name is string && data.block_name.size() >= 1 && data.block_name.size() <= 120
         && data.area_ha is number && data.area_ha > 0 && data.area_ha <= 10000
         && data.planting_year is number && data.planting_year >= 1970 && data.planting_year <= 2100
+        && (!('planting_month' in data) || data.planting_month == null || (data.planting_month is int && data.planting_month >= 1 && data.planting_month <= 12))
         && data.total_palms is number && data.total_palms > 0 && data.total_palms <= 1000000
         && data.soil_type in ['mineral_fertile', 'pmk', 'sandy', 'peat']
         && data.topography in ['flat', 'undulating', 'hilly']
@@ -322,10 +323,24 @@ service cloud.firestore {
         && data.has_gps_photo is bool
         && (!('photo_coords' in data) || data.photo_coords == null || (data.photo_coords is string && data.photo_coords.size() <= 64))
         && (!('photo_id' in data) || data.photo_id == null || isValidId(data.photo_id))
+        && (
+          data.has_gps_photo == false
+          || (('photo_id' in data) && data.photo_id != null)
+          || (('photo_coords' in data) && data.photo_coords != null)
+        )
         && data.has_fertilizer_history_12m is bool
         && data.differential_checks_verified is list
         && data.differential_checks_verified.size() <= 10
-        && (data.differential_checks_verified.size() == 0 || (data.differential_checks_verified[0] is string && data.differential_checks_verified[0].size() <= 100))
+        && (data.differential_checks_verified.size() <= 0 || (data.differential_checks_verified[0] is string && data.differential_checks_verified[0].size() <= 100))
+        && (data.differential_checks_verified.size() <= 1 || (data.differential_checks_verified[1] is string && data.differential_checks_verified[1].size() <= 100))
+        && (data.differential_checks_verified.size() <= 2 || (data.differential_checks_verified[2] is string && data.differential_checks_verified[2].size() <= 100))
+        && (data.differential_checks_verified.size() <= 3 || (data.differential_checks_verified[3] is string && data.differential_checks_verified[3].size() <= 100))
+        && (data.differential_checks_verified.size() <= 4 || (data.differential_checks_verified[4] is string && data.differential_checks_verified[4].size() <= 100))
+        && (data.differential_checks_verified.size() <= 5 || (data.differential_checks_verified[5] is string && data.differential_checks_verified[5].size() <= 100))
+        && (data.differential_checks_verified.size() <= 6 || (data.differential_checks_verified[6] is string && data.differential_checks_verified[6].size() <= 100))
+        && (data.differential_checks_verified.size() <= 7 || (data.differential_checks_verified[7] is string && data.differential_checks_verified[7].size() <= 100))
+        && (data.differential_checks_verified.size() <= 8 || (data.differential_checks_verified[8] is string && data.differential_checks_verified[8].size() <= 100))
+        && (data.differential_checks_verified.size() <= 9 || (data.differential_checks_verified[9] is string && data.differential_checks_verified[9].size() <= 100))
         && data.evidence_score is number && data.evidence_score >= 0 && data.evidence_score <= 100
         && data.gate_tier in ['LOCKED_SAFE_MODE', 'PROVISIONAL_HYPOTHESIS', 'VERIFIED_FIELD_SCREENING']
         && isValidDateStr(data.recheck_date)
@@ -599,12 +614,12 @@ service cloud.firestore {
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'farmer_name', 'village_name', 'farmer_group_code', 'treatment_cohort',
-            'block_name', 'area_ha', 'planting_year', 'total_palms', 'soil_type',
+            'block_name', 'area_ha', 'planting_year', 'planting_month', 'total_palms', 'soil_type',
             'topography', 'seed_status', 'center_lat', 'center_lng', 'lab_correction', 'updatedAt'
           ])) ||
           (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
             'farmer_name', 'village_name', 'farmer_group_code', 'treatment_cohort',
-            'block_name', 'area_ha', 'planting_year', 'total_palms', 'soil_type',
+            'block_name', 'area_ha', 'planting_year', 'planting_month', 'total_palms', 'soil_type',
             'topography', 'seed_status', 'center_lat', 'center_lng', 'lab_correction', 'updatedAt'
           ]))
         );
@@ -700,7 +715,7 @@ service cloud.firestore {
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'date', 'type', 'category', 'description', 'amount_idr'
+            'date', 'type', 'category', 'description', 'amount_idr', 'linked_ref_id'
           ]);
         allow delete: if isApprovedUser()
           && isValidId(blockId)
