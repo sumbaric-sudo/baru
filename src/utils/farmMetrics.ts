@@ -353,6 +353,7 @@ export interface CohortSummary {
 
 export interface ResearchAggregation {
   rows: ResearcherRow[];
+  totalBlocks: number;
   totalFarmers: number; // Block count (kept for backward compatibility)
   uniqueFarmersCount: number; // Distinct farmers by ownerUid or normalized farmer|village
   estimatedProductivityBlocksCount: number;
@@ -508,6 +509,7 @@ export function aggregateResearchMetrics(
 
   return {
     rows,
+    totalBlocks: totalFarmers,
     totalFarmers,
     uniqueFarmersCount,
     estimatedProductivityBlocksCount,

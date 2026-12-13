@@ -107,6 +107,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
   const [areaHa, setAreaHa] = useState('');
   const [totalPalms, setTotalPalms] = useState('');
   const [plantingYear, setPlantingYear] = useState('');
+  const [plantingMonth, setPlantingMonth] = useState('');
   const [soilType, setSoilType] = useState<SoilType>('pmk');
   const [topography, setTopography] = useState<Topography>('flat');
   const [seedStatus, setSeedStatus] = useState<SeedStatus>('certified');
@@ -313,6 +314,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
       block_name: cleanBlock.slice(0, 120),
       area_ha: areaNum,
       planting_year: yearNum,
+      planting_month: plantingMonth ? Number(plantingMonth) : null,
       total_palms: palmsNum,
       soil_type: soilType,
       topography,
@@ -719,6 +721,32 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                 </div>
 
                 <div>
+                  <label htmlFor="onb-month" className="block text-xs font-bold text-slate-700 mb-1">
+                    Bulan Tanam <span className="font-normal text-slate-500">(ops.)</span>
+                  </label>
+                  <select
+                    id="onb-month"
+                    value={plantingMonth}
+                    onChange={(e) => setPlantingMonth(e.target.value)}
+                    className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
+                  >
+                    <option value="">Tidak dicatat</option>
+                    <option value="1">Januari</option>
+                    <option value="2">Februari</option>
+                    <option value="3">Maret</option>
+                    <option value="4">April</option>
+                    <option value="5">Mei</option>
+                    <option value="6">Juni</option>
+                    <option value="7">Juli</option>
+                    <option value="8">Agustus</option>
+                    <option value="9">September</option>
+                    <option value="10">Oktober</option>
+                    <option value="11">November</option>
+                    <option value="12">Desember</option>
+                  </select>
+                </div>
+
+                <div>
                   <label htmlFor="onb-soil" className="block text-xs font-bold text-slate-700 mb-1">
                     Jenis Tanah
                   </label>
@@ -737,7 +765,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
 
                 <div>
                   <label htmlFor="onb-topo" className="block text-xs font-bold text-slate-700 mb-1">
-                    Topografi Lahan
+                    Topografi (°)
                   </label>
                   <select
                     id="onb-topo"
@@ -745,9 +773,9 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     onChange={(e) => setTopography(e.target.value as Topography)}
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
                   >
-                    <option value="flat">Datar</option>
-                    <option value="undulating">Bergelombang</option>
-                    <option value="hilly">Berbukit / Teras</option>
+                    <option value="flat">Datar (&lt;8°)</option>
+                    <option value="undulating">Bergelombang (8–15°)</option>
+                    <option value="hilly">Berbukit (&gt;15°)</option>
                   </select>
                 </div>
 
@@ -762,7 +790,7 @@ export const OnboardingSetupView: React.FC<OnboardingSetupViewProps> = ({
                     className="w-full min-h-[48px] px-3 rounded-xl border-[1.5px] border-[#CBD5E1] bg-white text-sm font-semibold"
                   >
                     <option value="certified">Bibit Unggul Bersertifikat (DxP)</option>
-                    <option value="non_certified">Bibit Non-Sertifikat / Asal Tidak Diketahui</option>
+                    <option value="non_certified">Bibit Non-Sertifikat / Asal Tidak Diketahui (75%)</option>
                   </select>
                 </div>
 

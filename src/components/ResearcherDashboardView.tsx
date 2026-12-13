@@ -240,6 +240,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
   const resolveCompleteExportInput = async (): Promise<{
     input: ResearchExportInput;
     isOfflineLocalFallback: boolean;
+    isCloudTruncated: boolean;
   }> => {
     if (isFirebaseAdmin && currentAdminUid) {
       const browserOffline =
@@ -248,6 +249,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
         return {
           input: { users, blocks, harvests, fertilizations, cashbook, diagnostics },
           isOfflineLocalFallback: true,
+          isCloudTruncated: false,
         };
       }
       try {
@@ -279,12 +281,14 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             diagnostics: mergeByKey(cloudFarm.diagnostics, diagnostics, (d) => d.id),
           },
           isOfflineLocalFallback: false,
+          isCloudTruncated: Boolean(cloudFarm.isTruncated),
         };
       } catch (err) {
         if (isOfflineOrNetworkFirestoreError(err)) {
           return {
             input: { users, blocks, harvests, fertilizations, cashbook, diagnostics },
             isOfflineLocalFallback: true,
+            isCloudTruncated: false,
           };
         }
         const detail = err instanceof Error ? err.message : String(err);
@@ -296,6 +300,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
     return {
       input: { users, blocks, harvests, fertilizations, cashbook, diagnostics },
       isOfflineLocalFallback: false,
+      isCloudTruncated: false,
     };
   };
 
@@ -317,12 +322,17 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
     setExportNotice('');
     setExportingKind('xlsx');
     try {
-      const { input: exportInput, isOfflineLocalFallback } = await resolveCompleteExportInput();
+      const { input: exportInput, isOfflineLocalFallback, isCloudTruncated } =
+        await resolveCompleteExportInput();
       const bytes = await generateResearchExcelWorkbookBuffer(exportInput);
       const blob = new Blob([bytes.buffer as ArrayBuffer], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
-      const suffix = isOfflineLocalFallback ? '_LOKAL_TIDAK_LENGKAP' : '';
+      const suffix = isOfflineLocalFallback
+        ? '_LOKAL_TIDAK_LENGKAP'
+        : isCloudTruncated
+          ? '_TERPOTONG'
+          : '';
       triggerBlobDownload(
         blob,
         `dataset_penelitian_sawit_per_petani${suffix}_${getLocalIsoDate()}.xlsx`
@@ -330,6 +340,10 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
       if (isOfflineLocalFallback) {
         setExportNotice(
           `Peringatan: Perangkat offline — file diunduh sebagai EKSPOR LOKAL TIDAK LENGKAP (${exportInput.users.length} akun, ${exportInput.blocks.length} blok, ${exportInput.harvests.length} panen). Ulangi ekspor saat online untuk dataset cloud penuh.`
+        );
+      } else if (isCloudTruncated) {
+        setExportNotice(
+          `Peringatan: Data cloud mencapai batas baca pagination sehingga file Excel diberi label _TERPOTONG (${exportInput.users.length} akun, ${exportInput.blocks.length} blok, ${exportInput.harvests.length} panen). Periksa kembali jumlah catatan bila dataset sangat besar.`
         );
       }
     } catch (err) {
@@ -358,17 +372,28 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
     setExportNotice('');
     setExportingKind('csv');
     try {
-      const { input: exportInput, isOfflineLocalFallback } = await resolveCompleteExportInput();
+      const { input: exportInput, isOfflineLocalFallback, isCloudTruncated } =
+        await resolveCompleteExportInput();
       const csvBody = generateComprehensiveResearchCsv(exportInput);
       const csvContent = isOfflineLocalFallback
         ? `# PERINGATAN: EKSPOR DATA LOKAL SAAT OFFLINE — MUNGKIN TIDAK LENGKAP (${exportInput.users.length} akun, ${exportInput.blocks.length} blok)\n${csvBody}`
-        : csvBody;
+        : isCloudTruncated
+          ? `# PERINGATAN: DATA CLOUD MENCAPAI BATAS BACA PAGINATION — SEBAGIAN CATATAN MUNGKIN TERPOTONG (${exportInput.users.length} akun, ${exportInput.blocks.length} blok, ${exportInput.harvests.length} panen)\n${csvBody}`
+          : csvBody;
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const suffix = isOfflineLocalFallback ? '_LOKAL_TIDAK_LENGKAP' : '';
+      const suffix = isOfflineLocalFallback
+        ? '_LOKAL_TIDAK_LENGKAP'
+        : isCloudTruncated
+          ? '_TERPOTONG'
+          : '';
       triggerBlobDownload(blob, `dataset_penelitian_sawit${suffix}_${getLocalIsoDate()}.csv`);
       if (isOfflineLocalFallback) {
         setExportNotice(
           `Peringatan: Perangkat offline — file CSV diunduh sebagai EKSPOR LOKAL TIDAK LENGKAP (${exportInput.users.length} akun, ${exportInput.blocks.length} blok). Ulangi ekspor saat online untuk dataset cloud penuh.`
+        );
+      } else if (isCloudTruncated) {
+        setExportNotice(
+          `Peringatan: Data cloud mencapai batas baca pagination sehingga file CSV diberi label _TERPOTONG (${exportInput.users.length} akun, ${exportInput.blocks.length} blok, ${exportInput.harvests.length} panen).`
         );
       }
     } catch (err) {
@@ -762,7 +787,7 @@ export const ResearcherDashboardView: React.FC<ResearcherDashboardViewProps> = (
             <span className="text-sm font-semibold text-slate-600">petani unik</span>
           </div>
           <div className="mt-2 text-xs text-slate-600 tabular-nums">
-            <strong className="text-[#0F172A]">{agg.totalFarmers} blok</strong> · Total luas:{' '}
+            <strong className="text-[#0F172A]">{agg.totalBlocks} blok</strong> · Total luas:{' '}
             <strong className="text-[#0F172A]">{agg.totalAreaHa} ha</strong>
           </div>
         </div>

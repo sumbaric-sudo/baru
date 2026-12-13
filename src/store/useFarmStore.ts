@@ -66,6 +66,7 @@ import {
 import {
   deleteCompressedPhoto,
   getCompressedPhoto,
+  listCompressedPhotoMeta,
   saveCompressedPhoto,
 } from '../utils/photoStorage';
 import {
@@ -3518,10 +3519,27 @@ export function useFarmStore() {
     }> => {
       const photosMap = backupData.field_photos ?? {};
       const photoEntries = Object.values(photosMap);
+      const photoBlockOwnerById = new Map<string, string>();
+      for (const b of backupData.blocks) {
+        if (b.ownerUid) photoBlockOwnerById.set(b.id, b.ownerUid);
+      }
+      const photoBlockIdByPhotoId = new Map<string, string>();
+      for (const d of backupData.diagnostics) {
+        if (d.photo_id) photoBlockIdByPhotoId.set(d.photo_id, d.block_id);
+      }
       let photosRestored = 0;
       for (const photo of photoEntries) {
         try {
-          await saveCompressedPhoto(photo);
+          const inferredBlockId = photo.blockId ?? photoBlockIdByPhotoId.get(photo.id);
+          const inferredOwnerUid =
+            photo.ownerUid ??
+            (inferredBlockId ? photoBlockOwnerById.get(inferredBlockId) : undefined) ??
+            user?.uid;
+          await saveCompressedPhoto({
+            ...photo,
+            ...(inferredBlockId ? { blockId: inferredBlockId } : {}),
+            ...(inferredOwnerUid ? { ownerUid: inferredOwnerUid } : {}),
+          });
           photosRestored += 1;
         } catch {
           // Continue restoring remaining photos even if one fails IndexedDB quota
@@ -3540,6 +3558,16 @@ export function useFarmStore() {
         for (const d of backupData.diagnostics) {
           if (d.photo_id) retainedPhotoIds.add(d.photo_id);
         }
+        for (const d of current.diagnostics) {
+          if (d.photo_id && !activeUserBlockIds.has(d.block_id)) {
+            retainedPhotoIds.add(d.photo_id);
+          }
+        }
+        for (const item of current.outbox) {
+          if (item.status === 'pending' && item.photo_id) {
+            retainedPhotoIds.add(item.photo_id);
+          }
+        }
         const photoIdsToDelete = new Set<string>();
         for (const d of current.diagnostics) {
           if (
@@ -3548,6 +3576,19 @@ export function useFarmStore() {
             !retainedPhotoIds.has(d.photo_id)
           ) {
             photoIdsToDelete.add(d.photo_id);
+          }
+        }
+        // Also sweep orphaned photos belonging to the active user/block that are no longer
+        // referenced by any diagnostic record (without touching another account's photos).
+        const storedPhotoMeta = await listCompressedPhotoMeta().catch(() => []);
+        for (const meta of storedPhotoMeta) {
+          if (retainedPhotoIds.has(meta.id)) continue;
+          const ownedByActiveUser = user?.uid
+            ? meta.ownerUid === user.uid ||
+              (!meta.ownerUid && Boolean(meta.blockId && activeUserBlockIds.has(meta.blockId)))
+            : !meta.ownerUid;
+          if (ownedByActiveUser) {
+            photoIdsToDelete.add(meta.id);
           }
         }
         for (const oldPhotoId of photoIdsToDelete) {

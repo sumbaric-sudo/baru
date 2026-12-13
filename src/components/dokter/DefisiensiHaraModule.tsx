@@ -305,6 +305,8 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
           sizeBytes: uploadedDoc.sizeBytes,
           originalName: uploadedDoc.name,
           createdAt: new Date().toISOString(),
+          blockId: block.id,
+          ownerUid: block.ownerUid,
         });
         persistedPhotoId = uploadedDoc.id;
       } catch (err) {
@@ -324,7 +326,7 @@ export const DefisiensiHaraModule: React.FC<DefisiensiHaraModuleProps> = ({
       zone: base.zone,
       symptom: base.symptom,
       spread_pattern: 'clustered',
-      has_gps_photo: Boolean(persistedPhotoId) || Boolean(photoCoords) || hasGpsPhoto,
+      has_gps_photo: Boolean(persistedPhotoId) || Boolean(photoCoords),
       photo_coords: photoCoords || undefined,
       photo_id: persistedPhotoId,
       has_fertilizer_history_12m: hasFertHistory12m,

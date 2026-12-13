@@ -5,6 +5,14 @@ export interface StoredFieldPhoto {
   sizeBytes: number;
   originalName: string;
   createdAt: string;
+  ownerUid?: string;
+  blockId?: string;
+}
+
+export interface StoredFieldPhotoMeta {
+  id: string;
+  ownerUid?: string;
+  blockId?: string;
 }
 
 const DB_NAME = 'bps_field_photos_db';
@@ -271,6 +279,47 @@ export async function getAllCompressedPhotos(): Promise<Record<string, StoredFie
     } catch {
       db.close();
       resolve(out);
+    }
+  });
+}
+
+export async function listCompressedPhotoMeta(): Promise<StoredFieldPhotoMeta[]> {
+  const byId = new Map<string, StoredFieldPhotoMeta>();
+  for (const [k, v] of memoryFallbackStore.entries()) {
+    byId.set(k, { id: v.id, ownerUid: v.ownerUid, blockId: v.blockId });
+  }
+
+  const db = await openPhotoDatabase();
+  if (!db) return Array.from(byId.values());
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          const row = cursor.value as StoredFieldPhoto | undefined;
+          if (row && row.id) {
+            byId.set(row.id, {
+              id: row.id,
+              ownerUid: row.ownerUid,
+              blockId: row.blockId,
+            });
+          }
+          cursor.continue();
+          return;
+        }
+        db.close();
+        resolve(Array.from(byId.values()));
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(Array.from(byId.values()));
+      };
+    } catch {
+      db.close();
+      resolve(Array.from(byId.values()));
     }
   });
 }

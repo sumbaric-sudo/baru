@@ -232,5 +232,12 @@ assert.ok(
   'FertilizationLog custom_nutrients and risk_override_reason bounds must match between blueprint and rules'
 );
 
-console.log('firestore.rules.test.ts: All static security invariants verified.');
+// 11. Verify DiagnosticReport evidence_score <-> gate_tier consistency invariant
+assert.ok(
+  rulesText.includes("data.gate_tier == 'LOCKED_SAFE_MODE' && data.evidence_score < 50") &&
+    rulesText.includes("data.gate_tier == 'PROVISIONAL_HYPOTHESIS' && data.evidence_score >= 50 && data.evidence_score < 75") &&
+    rulesText.includes("data.gate_tier == 'VERIFIED_FIELD_SCREENING' && data.evidence_score >= 75"),
+  'firestore.rules must enforce exact evidence_score ranges for each gate_tier'
+);
 
+console.log('firestore.rules.test.ts: All static security invariants verified.');

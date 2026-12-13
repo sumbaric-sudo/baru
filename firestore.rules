@@ -343,6 +343,11 @@ service cloud.firestore {
         && (data.differential_checks_verified.size() <= 9 || (data.differential_checks_verified[9] is string && data.differential_checks_verified[9].size() <= 100))
         && data.evidence_score is number && data.evidence_score >= 0 && data.evidence_score <= 100
         && data.gate_tier in ['LOCKED_SAFE_MODE', 'PROVISIONAL_HYPOTHESIS', 'VERIFIED_FIELD_SCREENING']
+        && (
+          (data.gate_tier == 'LOCKED_SAFE_MODE' && data.evidence_score < 50)
+          || (data.gate_tier == 'PROVISIONAL_HYPOTHESIS' && data.evidence_score >= 50 && data.evidence_score < 75)
+          || (data.gate_tier == 'VERIFIED_FIELD_SCREENING' && data.evidence_score >= 75)
+        )
         && isValidDateStr(data.recheck_date)
         && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 1000))
         && (!('source_module' in data) || data.source_module == null || data.source_module in ['hara', 'hama'])

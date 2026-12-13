@@ -287,6 +287,8 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
           sizeBytes: uploadedDoc.sizeBytes,
           originalName: uploadedDoc.name,
           createdAt: new Date().toISOString(),
+          blockId: block.id,
+          ownerUid: block.ownerUid,
         });
         persistedPhotoId = uploadedDoc.id;
       } catch (err) {
@@ -322,7 +324,7 @@ export const HamaPenyakitModule: React.FC<HamaPenyakitModuleProps> = ({
       zone: base.zone,
       symptom: base.symptom,
       spread_pattern: 'clustered',
-      has_gps_photo: Boolean(persistedPhotoId) || Boolean(effectiveCoords) || hasGpsPhoto,
+      has_gps_photo: Boolean(persistedPhotoId) || Boolean(effectiveCoords),
       photo_coords: effectiveCoords,
       photo_id: persistedPhotoId,
       has_fertilizer_history_12m: hasFertHistory12m,
